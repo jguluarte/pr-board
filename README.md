@@ -33,8 +33,9 @@ The mod gives Claude a tool, `set`, which replaces everything in the pane.
 Claude calls it whenever the state of a pull request changes, so the pane
 holds what Claude last reported. The mod does not read GitHub itself.
 
-The pane opens when a session starts. `/pr-board` opens it again after it
-has been closed.
+The pane opens when a session whose name ends in `-chat` starts, such as
+`claude -n pr-board-chat`. `/pr-board` opens it in any session, and again
+after it has been closed.
 
 ## Install
 

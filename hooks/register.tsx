@@ -98,7 +98,16 @@ export const register: Register = on => {
       isDeferred: false,
     })
     await $.command.register({ name: 'pr-board', description: 'Show the PR board pane' })
-    void $.ui.open({ id: PANE, title: TITLE })
+
+    return next(e)
+  })
+
+  on('classic.SessionStart', async ($, e, next) => {
+    const sessionBegins = e.source !== 'clear' && e.source !== 'compact'
+
+    if (sessionBegins && e.session_title?.endsWith('-chat')) {
+      void $.ui.open({ id: PANE, title: TITLE })
+    }
 
     return next(e)
   })
