@@ -10,9 +10,15 @@ so I can focus in there more easily".
 
 ## Review and merge
 
-The repo's Coder, `pr-board-coder`, reviews each PR here and merges it once
-its own review passes. Justin doesn't review these PRs, and they aren't
-marked ready for him. This is his standing merge word for this repo.
+Work in this repo doesn't use pull requests. In his words: "I don't think you
+need to use them unless I am actively involved for one reason or another."
+
+An agent commits on a branch in its worktree. The repo's Coder,
+`pr-board-coder`, reviews the diff and lands it on main as one commit with a
+written message. Justin doesn't review it. This is his standing merge word
+for this repo.
+
+A PR opens only for work Justin is actively taking part in.
 
 ## Where requests come from
 
