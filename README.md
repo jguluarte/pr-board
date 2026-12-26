@@ -1,0 +1,57 @@
+# pr-board
+
+A Claude Code mod that keeps a pane beside the chat, titled "PRs", listing
+the pull requests in play and what state each one is in.
+
+## What the pane shows
+
+The pull requests are grouped under headings, such as "Ready for you" or
+"In work". Each heading can have its own colour, and the headings appear in
+the order Claude first used them.
+
+Under a heading, each pull request has:
+
+- its number, or a name for work with no pull request yet
+- what it is, in a few words
+- its state, dimmed, on the line below
+- any links, such as the pull request's page or a preview
+
+A row can carry a checkbox you tick for your own tracking. A link labelled
+`story` is drawn pink and italic, and one ending in "commits" in green.
+
+Above the pull requests, a "Notes" section holds things that aren't a pull
+request's state, such as a merge. Each note has a checkbox; ticking it hides
+the note, and Claude is told it was seen.
+
+The last line says when the pane was last updated, with a refresh button
+that sends "refresh" to Claude. Until Claude has reported anything, the
+pane says "No PR state yet."
+
+## How it gets filled
+
+The mod gives Claude a tool, `set`, which replaces everything in the pane.
+Claude calls it whenever the state of a pull request changes, so the pane
+holds what Claude last reported. The mod does not read GitHub itself.
+
+The pane opens when a session starts. `/pr-board` opens it again after it
+has been closed.
+
+## Install
+
+At the prompt of a Claude Code terminal session:
+
+```
+/plugin install pr-board --marketplace jguluarte/pr-board
+```
+
+Answer `y` to add the marketplace, then pick a scope.
+
+From a shell:
+
+```
+claude plugin install pr-board --marketplace jguluarte/pr-board
+```
+
+## License
+
+MIT. See `LICENSE`.
