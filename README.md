@@ -15,7 +15,7 @@ file. A heading with nothing under it isn't drawn.
 Under a heading, each pull request has:
 
 - its number, or a name for work with no pull request yet
-- what it is, in a few words
+- what it is, in a few words, in bold
 - its state, dimmed, on the line below
 - any links, such as the pull request's page or a preview
 
@@ -45,9 +45,11 @@ ticked rows, out of your way. It comes back to its place, without the ✓,
 when Claude sends it with a different state, which Claude does once Coder has
 responded.
 
-On a row with the round box or a button, the first line holds the number at
-the left and the box and buttons at the right, and what the pull request is
-moves to the line below.
+The checkbox and the round box sit before the number, the checkbox first.
+On a row with a button, the first line holds them and the number at the
+left and the buttons at the right, drawn as dimmed, underlined words. A
+dimmed rule runs under that line, and what the pull request is moves below
+it.
 
 Above the pull requests, a "Notes" section holds things that aren't a pull
 request's state, such as a merge. Each note has a checkbox; ticking it hides
@@ -64,7 +66,7 @@ there; the mod draws whatever Claude sends, longer text included.
 
 | Field             | Fits                                                   |
 | ----------------- | ------------------------------------------------------ |
-| `pr`              | 6 characters, on a row with the round box or a button  |
+| `pr`              | 16 characters, with a button and the round box         |
 | `what`            | 40 characters, one line                                |
 | `state`           | 80 characters, two lines                               |
 | `links`           | Labels that fit one line together, about 36 characters |

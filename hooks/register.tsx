@@ -90,9 +90,8 @@ const inputSchema = {
           pr: {
             type: 'string',
             description:
-              'e.g. "#179", or a name for work with no PR yet. Up to 6 ' +
-              'characters when canMarkLookingAt, canSayLgtm or ' +
-              'canSayNeedsCoder is set',
+              'e.g. "#179", or a name for work with no PR yet. Up to 16 ' +
+              'characters when canSayLgtm or canSayNeedsCoder is set',
           },
           url: { type: 'string', description: "The PR's own page; the number becomes its link" },
           what: {
@@ -213,8 +212,8 @@ const isLookingAt = (row: Row, lookingAtId: string | null) =>
 const isWaitingOnCoder = (row: Row, waiting: WaitingOnCoder) =>
   waiting[row.pr]?.state === row.state
 
-const canActOn = (row: Row) =>
-  Boolean(row.canMarkLookingAt || row.canSayLgtm || row.canSayNeedsCoder)
+const canSayVerdict = (row: Row) =>
+  Boolean(row.canSayLgtm || row.canSayNeedsCoder)
 
 const clockTime = (ms: number) => new Date(ms).toTimeString().slice(0, 5)
 
@@ -422,7 +421,7 @@ export const register: Register = on => {
     )
 
     const prName = (row: Row) => {
-      if (!row.url) return <Text bold>{row.pr}</Text>
+      if (!row.url) return <Text>{row.pr}</Text>
 
       return <Link href={row.url} label={row.pr} />
     }
@@ -436,35 +435,50 @@ export const register: Register = on => {
       />
     )
 
-    const sayButton = (verdict: Verdict, row: Row) => (
+    const lookingAtBox = (row: Row) => row.canMarkLookingAt && (
       <Button
-        key={`${verdict}-${row.pr}`}
-        label={hasVerdict(row, verdict) ? `✓ ${verdict}` : verdict}
-        onPress={say(verdict, row)}
+        key={`looking-at-${row.pr}`}
+        plain
+        label={isMarked(row) ? '(*)' : '( )'}
+        onPress={toggleLookingAt(row.pr)}
       />
     )
 
-    const controls = (row: Row) => (
-      <Box gap={1}>
-        {row.canMarkLookingAt && (
-          <Button
-            key={`looking-at-${row.pr}`}
-            plain
-            label={isMarked(row) ? '(*)' : '( )'}
-            onPress={toggleLookingAt(row.pr)}
-          />
-        )}
+    const title = (row: Row) => <Text bold>{row.what}</Text>
+
+    const headerRule = (
+      <Text dimColor wrap="clip">{'─'.repeat(e.props.bodyColumns)}</Text>
+    )
+
+    const sayButton = (verdict: Verdict, row: Row) => {
+      const label = hasVerdict(row, verdict) ? `✓ ${verdict}` : verdict
+
+      return (
+        <Button
+          key={`${verdict}-${row.pr}`}
+          plain
+          label={label}
+          onPress={say(verdict, row)}
+        >
+          <Text dimColor underline>{label}</Text>
+        </Button>
+      )
+    }
+
+    const verdictButtons = (row: Row) => (
+      <Box gap={2}>
         {row.canSayLgtm && sayButton('lgtm', row)}
         {row.canSayNeedsCoder && sayButton('needs coder', row)}
       </Box>
     )
 
     const rowTop = (row: Row) => {
-      if (!canActOn(row)) {
+      if (!canSayVerdict(row)) {
         return (
           <Box gap={1}>
             {tickBox(row)}
-            <Text>{prName(row)} {row.what}</Text>
+            {lookingAtBox(row)}
+            <Text>{prName(row)} {title(row)}</Text>
           </Box>
         )
       }
@@ -474,11 +488,13 @@ export const register: Register = on => {
           <Box gap={1} justifyContent="space-between">
             <Box gap={1}>
               {tickBox(row)}
+              {lookingAtBox(row)}
               <Text>{prName(row)}</Text>
             </Box>
-            {controls(row)}
+            {verdictButtons(row)}
           </Box>
-          <Text>{row.what}</Text>
+          {headerRule}
+          {title(row)}
         </Box>
       )
     }
