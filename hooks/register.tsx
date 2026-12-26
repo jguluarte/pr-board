@@ -1,7 +1,16 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Board, Link, OrchestratorFile, Report, Row, Work } from '../types'
+import type {
+  Row,
+  Link,
+  Work,
+  Board,
+  Report,
+  Verdict,
+  WaitingOnCoder,
+  OrchestratorFile,
+} from '../types'
 
 const PANE = 'pr-board'
 const TITLE = 'PRs'
@@ -27,6 +36,12 @@ const lookingAt = atom(
   { plugin: 'pr-board', key: 'lookingAt' } as const,
   null as string | null,
   { shape: 'lookingAt-1' },
+)
+
+const waitingOnCoder = atom(
+  { plugin: 'pr-board', key: 'waitingOnCoder' } as const,
+  {} as WaitingOnCoder,
+  { shape: 'waitingOnCoder-1' },
 )
 
 const sectionOrder = atom(
@@ -66,17 +81,37 @@ const inputSchema = {
             description:
               'The heading it sits under, e.g. "Ready for you", ' +
               '"Needs your word", "In work"; sections show in sectionOrder, ' +
-              'then in first-seen order',
+              'then in first-seen order. Up to 26 characters',
           },
           color: {
             type: 'string',
             description: "The section heading's colour: a theme key such as suggestion, warning, claude, success, or a hex colour",
           },
-          pr: { type: 'string', description: 'e.g. "#179", or a name for work with no PR yet' },
+          pr: {
+            type: 'string',
+            description:
+              'e.g. "#179", or a name for work with no PR yet. Up to 6 ' +
+              'characters when canMarkLookingAt, canSayLgtm or ' +
+              'canSayNeedsCoder is set',
+          },
           url: { type: 'string', description: "The PR's own page; the number becomes its link" },
-          what: { type: 'string', description: 'What it is, in a few words' },
-          state: { type: 'string', description: 'Ready, or draft and what is in work' },
-          links: { type: 'array', items: linkSchema },
+          what: {
+            type: 'string',
+            description:
+              'What it is, in a few words. Up to 40 characters, one line',
+          },
+          state: {
+            type: 'string',
+            description:
+              'Ready, or draft and what is in work. Up to 80 characters, ' +
+              'two lines',
+          },
+          links: {
+            type: 'array',
+            description:
+              'Labels that fit on one line together, about 36 characters',
+            items: linkSchema,
+          },
           checkbox: {
             type: 'boolean',
             description: 'Draw a checkbox the user ticks for their own tracking; it stays ticked and the row stays shown',
@@ -94,9 +129,21 @@ const inputSchema = {
             type: 'boolean',
             description:
               'Draw an lgtm button; set it on rows waiting on the ' +
-              "user's review. Pressing it sends \"lgtm <pr>\" as the " +
-              'user, e.g. "lgtm #250": their review is posted on that ' +
-              'PR for you to read now. The button posts nothing itself.',
+              "user's review. Pressing it sends \"lgtm <pr>\" as the user, " +
+              'e.g. "lgtm #250": their review is posted on that PR, so ' +
+              'read it now. The row then draws last in its section. Leave ' +
+              'its state text unchanged until Coder has responded: a ' +
+              'changed state is what brings the row back.',
+          },
+          canSayNeedsCoder: {
+            type: 'boolean',
+            description:
+              'Draw a needs coder button; set it on rows waiting on the ' +
+              "user's review. Pressing it sends \"needs coder <pr>\" as the " +
+              'user, e.g. "needs coder #252": they asked Coder something ' +
+              'on that PR and wait for its answer. The row then draws last ' +
+              'in its section. Leave its state text unchanged until Coder ' +
+              'has responded: a changed state is what brings the row back.',
           },
         },
         required: ['section', 'pr', 'what', 'state', 'links'],
@@ -113,7 +160,10 @@ const inputSchema = {
           id: { type: 'string', description: 'Stable id, e.g. "203-merged"' },
           pr: { type: 'string', description: 'The PR it is about, e.g. "#204"; drawn first, as its link' },
           url: { type: 'string', description: "That PR's page" },
-          text: { type: 'string' },
+          text: {
+            type: 'string',
+            description: 'Up to 110 characters, three lines',
+          },
           links: { type: 'array', items: linkSchema },
         },
         required: ['id', 'text', 'links'],
@@ -159,6 +209,12 @@ const headingColor = (heading: string, members: Row[]) => {
 
 const isLookingAt = (row: Row, lookingAtId: string | null) =>
   Boolean(row.canMarkLookingAt) && row.pr === lookingAtId
+
+const isWaitingOnCoder = (row: Row, waiting: WaitingOnCoder) =>
+  waiting[row.pr]?.state === row.state
+
+const canActOn = (row: Row) =>
+  Boolean(row.canMarkLookingAt || row.canSayLgtm || row.canSayNeedsCoder)
 
 const clockTime = (ms: number) => new Date(ms).toTimeString().slice(0, 5)
 
@@ -230,6 +286,12 @@ export const register: Register = on => {
     const updatedAt = clockTime(Date.now())
     await update($, board, () => ({ rows, notes, updatedAt }))
     await update($, sectionOrder, () => report.sectionOrder ?? [])
+    await update($, waitingOnCoder, waiting => {
+      const stillWaiting = rows.filter(row => isWaitingOnCoder(row, waiting))
+
+      return Object.fromEntries(
+        stillWaiting.map(row => [row.pr, waiting[row.pr]]))
+    })
 
     const lookingAtId = await read($, lookingAt)
     const lookingAtRow = rows.find(row => isLookingAt(row, lookingAtId))
@@ -269,6 +331,13 @@ export const register: Register = on => {
     const toggleLookingAt = (id: string) => () =>
       update($, lookingAt, current => (current === id ? null : id))
     const isMarked = (row: Row) => isLookingAt(row, lookingAtId)
+    const stopLookingAt = (pr: string) =>
+      update($, lookingAt, current => (current === pr ? null : current))
+
+    const waiting = await read($, waitingOnCoder)
+    const isWaiting = (row: Row) => isWaitingOnCoder(row, waiting)
+    const hasVerdict = (row: Row, verdict: Verdict) =>
+      isWaiting(row) && waiting[row.pr].verdict === verdict
 
     const { reviewOrder, inFlight, writtenAt } = await read($, orchestratorFile)
     const reviewPosition = (row: Row) => {
@@ -279,23 +348,32 @@ export const register: Register = on => {
 
     const lookingAtFirst = (a: Row, b: Row) =>
       Number(isMarked(b)) - Number(isMarked(a))
+    const waitingOnCoderLast = (a: Row, b: Row) =>
+      Number(isWaiting(a)) - Number(isWaiting(b))
     const tickedLast = (a: Row, b: Row) =>
       Number(isTicked(a)) - Number(isTicked(b))
+    const doneLast = (a: Row, b: Row) =>
+      waitingOnCoderLast(a, b) || tickedLast(a, b)
     const inReviewOrder = (a: Row, b: Row) =>
       reviewPosition(a) - reviewPosition(b)
     const inOrder = (members: Row[]) =>
       members.toSorted((a, b) =>
-        lookingAtFirst(a, b) || tickedLast(a, b) || inReviewOrder(a, b))
+        lookingAtFirst(a, b) || doneLast(a, b) || inReviewOrder(a, b))
 
     const askForRefresh = () =>
       $.prompt.submit({ text: 'refresh', asUser: true, consent: 'Pressed refresh on the PR board' })
 
-    const sayLgtm = (pr: string) => () =>
-      $.prompt.submit({
-        text: `lgtm ${pr}`,
+    const say = (verdict: Verdict, row: Row) => async () => {
+      await stopLookingAt(row.pr)
+      await update($, waitingOnCoder, current =>
+        ({ ...current, [row.pr]: { verdict, state: row.state } }))
+
+      return $.prompt.submit({
+        text: `${verdict} ${row.pr}`,
         asUser: true,
-        consent: `Pressed lgtm for ${pr} on the PR board`,
+        consent: `Pressed ${verdict} for ${row.pr} on the PR board`,
       })
+    }
 
     const footer = (
       <Box gap={1}>
@@ -334,7 +412,7 @@ export const register: Register = on => {
     }
 
     const links = (list: Link[]) => (
-      <Box gap={1} paddingLeft={2} flexWrap="wrap">
+      <Box gap={1} flexWrap="wrap">
         {list.map(link => (
           <Box flexShrink={0}>
             <Link href={link.url}>{linkText(link)}</Link>
@@ -342,6 +420,68 @@ export const register: Register = on => {
         ))}
       </Box>
     )
+
+    const prName = (row: Row) => {
+      if (!row.url) return <Text bold>{row.pr}</Text>
+
+      return <Link href={row.url} label={row.pr} />
+    }
+
+    const tickBox = (row: Row) => row.checkbox && (
+      <Button
+        key={`tick-${row.pr}`}
+        plain
+        label={tickedIds.includes(row.pr) ? '[x]' : '[ ]'}
+        onPress={toggleTick(row.pr)}
+      />
+    )
+
+    const sayButton = (verdict: Verdict, row: Row) => (
+      <Button
+        key={`${verdict}-${row.pr}`}
+        label={hasVerdict(row, verdict) ? `✓ ${verdict}` : verdict}
+        onPress={say(verdict, row)}
+      />
+    )
+
+    const controls = (row: Row) => (
+      <Box gap={1}>
+        {row.canMarkLookingAt && (
+          <Button
+            key={`looking-at-${row.pr}`}
+            plain
+            label={isMarked(row) ? '(*)' : '( )'}
+            onPress={toggleLookingAt(row.pr)}
+          />
+        )}
+        {row.canSayLgtm && sayButton('lgtm', row)}
+        {row.canSayNeedsCoder && sayButton('needs coder', row)}
+      </Box>
+    )
+
+    const rowTop = (row: Row) => {
+      if (!canActOn(row)) {
+        return (
+          <Box gap={1}>
+            {tickBox(row)}
+            <Text>{prName(row)} {row.what}</Text>
+          </Box>
+        )
+      }
+
+      return (
+        <Box flexDirection="column">
+          <Box gap={1} justifyContent="space-between">
+            <Box gap={1}>
+              {tickBox(row)}
+              <Text>{prName(row)}</Text>
+            </Box>
+            {controls(row)}
+          </Box>
+          <Text>{row.what}</Text>
+        </Box>
+      )
+    }
 
     return (
       <Box flexDirection="column" flexGrow={1} gap={1}>
@@ -382,52 +522,16 @@ export const register: Register = on => {
             </Box>
             {inOrder(section.members).map(row => (
               <Box flexDirection="column">
-                <Box gap={1}>
-                  {row.checkbox && (
-                    <Button
-                      key={`tick-${row.pr}`}
-                      plain
-                      label={tickedIds.includes(row.pr) ? '[x]' : '[ ]'}
-                      onPress={toggleTick(row.pr)}
-                    />
-                  )}
-                  {row.canMarkLookingAt && (
-                    <Button
-                      key={`looking-at-${row.pr}`}
-                      plain
-                      label={isMarked(row) ? '(*)' : '( )'}
-                      onPress={toggleLookingAt(row.pr)}
-                    />
-                  )}
-                  {row.canSayLgtm && (
-                    <Button
-                      key={`lgtm-${row.pr}`}
-                      plain
-                      label="lgtm"
-                      onPress={sayLgtm(row.pr)}
-                    />
-                  )}
-                  <Text>
-                    {row.url ? <Link href={row.url} label={row.pr} /> : <Text bold>{row.pr}</Text>} {row.what}
-                  </Text>
-                </Box>
-                <Box paddingLeft={2}>
-                  <Text dimColor>{row.state}</Text>
-                </Box>
+                {rowTop(row)}
+                <Text dimColor>{row.state}</Text>
                 {row.links.length > 0 && links(row.links)}
               </Box>
             ))}
             {section.inFlight.map(work => (
               <Box flexDirection="column">
                 <Text>{work.what}</Text>
-                <Box paddingLeft={2}>
-                  <Text dimColor>{work.now}</Text>
-                </Box>
-                {work.next && (
-                  <Box paddingLeft={2}>
-                    <Text dimColor>Next: {work.next}</Text>
-                  </Box>
-                )}
+                <Text dimColor>{work.now}</Text>
+                {work.next && <Text dimColor>Next: {work.next}</Text>}
                 {work.links && work.links.length > 0 && links(work.links)}
               </Box>
             ))}

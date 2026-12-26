@@ -27,10 +27,27 @@ looking at now; a marked box reads `(*)`. One row on the board is marked at
 a time: ticking another row's box moves the mark there, and ticking the
 marked row again clears it. The marked row is drawn first under its heading.
 
-A row waiting on your review can carry an `lgtm` button, drawn before the
-pull request's number. Press it once your review is on GitHub: it sends
-"lgtm" and the pull request's number to Claude, such as "lgtm #250", so
-Claude reads your review now. It posts nothing to GitHub.
+A row waiting on you can carry an `lgtm` button and a `needs coder` button.
+Neither posts anything to GitHub.
+
+Press `lgtm` once your review is on GitHub: it sends "lgtm" and the pull
+request's number to Claude, such as "lgtm #250", so Claude reads your
+review now.
+
+Press `needs coder` once you've asked Coder something on the pull request
+and are waiting for an answer: it sends "needs coder" and the number, such
+as "needs coder #252".
+
+Either press means you're done with that pull request until Coder comes
+back. The button you pressed then reads `✓ lgtm` or `✓ needs coder`, the
+row's mark clears, and the row is drawn last under its heading, below
+ticked rows, out of your way. It comes back to its place, without the ✓,
+when Claude sends it with a different state, which Claude does once Coder has
+responded.
+
+On a row with the round box or a button, the first line holds the number at
+the left and the box and buttons at the right, and what the pull request is
+moves to the line below.
 
 Above the pull requests, a "Notes" section holds things that aren't a pull
 request's state, such as a merge. Each note has a checkbox; ticking it hides
@@ -39,6 +56,20 @@ the note, and Claude is told it was seen.
 The last line says when the pane was last updated, with a refresh button
 that sends "refresh" to Claude. Until there are pull requests, notes or work
 in flight to show, the pane says "No PR state yet."
+
+## What fits
+
+The pane is about 40 columns wide. These lengths keep each row readable
+there; the mod draws whatever Claude sends, longer text included.
+
+| Field             | Fits                                                   |
+| ----------------- | ------------------------------------------------------ |
+| `pr`              | 6 characters, on a row with the round box or a button  |
+| `what`            | 40 characters, one line                                |
+| `state`           | 80 characters, two lines                               |
+| `links`           | Labels that fit one line together, about 36 characters |
+| A note's `text`   | 110 characters, three lines                            |
+| A heading         | 26 characters                                          |
 
 ## How it gets filled
 
@@ -93,7 +124,7 @@ project folder.
 exactly as `set` names it in a row's `pr`. Under every heading, the rows it
 lists are drawn in its order, and the rows it doesn't list follow in the
 order Claude sent them. The row you're looking at still comes first, and
-ticked rows still come last.
+ticked rows and rows waiting on Coder still come last.
 
 `inFlight` holds one entry per piece of work, however many agents are on
 it:
@@ -104,6 +135,9 @@ it:
 | `now`   | What it is doing now. Required.                                |
 | `next`  | What comes after. Optional.                                    |
 | `links` | Its links, `{ "label", "url" }` each. Optional.                |
+
+In the pane, an entry's `what` fits 40 characters, its `now` 80 and its
+`next` 34.
 
 `reviewOrder` and `inFlight` are both optional, and a missing one reads as
 an empty list.
