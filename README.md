@@ -19,6 +19,12 @@ Under a heading, each pull request has:
 A row can carry a checkbox you tick for your own tracking. A link labelled
 `story` is drawn pink and italic, and one ending in "commits" in green.
 
+A row can also carry a round box, `( )`, to mark the pull request you're
+looking at now; a marked box reads `(*)`. One row on the board is marked at
+a time: ticking another row's box moves the mark there, and ticking the
+marked row again clears it. The marked row is drawn first under its heading,
+and the others keep their order.
+
 Above the pull requests, a "Notes" section holds things that aren't a pull
 request's state, such as a merge. Each note has a checkbox; ticking it hides
 the note, and Claude is told it was seen.
@@ -31,7 +37,9 @@ pane says "No PR state yet."
 
 The mod gives Claude a tool, `set`, which replaces everything in the pane.
 Claude calls it whenever the state of a pull request changes, so the pane
-holds what Claude last reported. The mod does not read GitHub itself.
+holds what Claude last reported. The mod does not read GitHub itself. The
+tool's reply tells Claude which pull request you're looking at, while its row
+is still on the board.
 
 The pane opens when a session whose name ends in `-chat` starts, such as
 `claude -n pr-board-chat`. `/pr-board` opens it in any session, and again

@@ -21,6 +21,12 @@ const ticked = atom({ plugin: 'pr-board', key: 'ticked' } as const, [] as string
   shape: 'ticked-1',
 })
 
+const lookingAt = atom(
+  { plugin: 'pr-board', key: 'lookingAt' } as const,
+  null as string | null,
+  { shape: 'lookingAt-1' },
+)
+
 const linkSchema = {
   type: 'object',
   properties: { label: { type: 'string' }, url: { type: 'string' } },
@@ -52,6 +58,15 @@ const inputSchema = {
           checkbox: {
             type: 'boolean',
             description: 'Draw a checkbox the user ticks for their own tracking; it stays ticked and the row stays shown',
+          },
+          canMarkLookingAt: {
+            type: 'boolean',
+            description:
+              'Draw a round box the user ticks to mark the one row ' +
+              'they are looking at now; set it on rows waiting on them. ' +
+              'The marked row is drawn first in its section. ' +
+              'While it is on the board with this set, ' +
+              'the reply names it, e.g. "Looking at: #249."',
           },
         },
         required: ['section', 'pr', 'what', 'state', 'links'],
@@ -86,6 +101,9 @@ const sectionsOf = (rows: Row[]) => {
 
   return [...sections.entries()]
 }
+
+const isLookingAt = (row: Row, lookingAtId: string | null) =>
+  Boolean(row.canMarkLookingAt) && row.pr === lookingAtId
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -122,11 +140,18 @@ export const register: Register = on => {
     const { rows, notes = [] } = e as unknown as Partial<Board> & Pick<Board, 'rows'>
     const updatedAt = new Date().toTimeString().slice(0, 5)
     await update($, board, () => ({ rows, notes, updatedAt }))
+
+    const lookingAtId = await read($, lookingAt)
+    const lookingAtRow = rows.find(row => isLookingAt(row, lookingAtId))
+    const lookingAtLine = lookingAtRow ? ` Looking at: ${lookingAtRow.pr}.` : ''
+
     const seenIds = await read($, seen)
     const seenNow = notes.filter(note => seenIds.includes(note.id)).map(note => note.id)
     const seenLine = seenNow.length > 0 ? ` Seen, drop next time: ${seenNow.join(', ')}.` : ''
 
-    return { result: `PR board updated at ${updatedAt}.${seenLine}` }
+    const updatedLine = `PR board updated at ${updatedAt}.`
+
+    return { result: updatedLine + lookingAtLine + seenLine }
   })
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
@@ -148,6 +173,18 @@ export const register: Register = on => {
     const isTicked = (row: Row) => Boolean(row.checkbox) && tickedIds.includes(row.pr)
     const toggleTick = (id: string) => () =>
       update($, ticked, ids => (ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id]))
+
+    const lookingAtId = await read($, lookingAt)
+    const toggleLookingAt = (id: string) => () =>
+      update($, lookingAt, current => (current === id ? null : id))
+    const isMarked = (row: Row) => isLookingAt(row, lookingAtId)
+
+    const lookingAtFirst = (a: Row, b: Row) =>
+      Number(isMarked(b)) - Number(isMarked(a))
+    const tickedLast = (a: Row, b: Row) =>
+      Number(isTicked(a)) - Number(isTicked(b))
+    const inOrder = (members: Row[]) =>
+      members.toSorted((a, b) => lookingAtFirst(a, b) || tickedLast(a, b))
 
     const askForRefresh = () =>
       $.prompt.submit({ text: 'refresh', asUser: true, consent: 'Pressed refresh on the PR board' })
@@ -226,7 +263,7 @@ export const register: Register = on => {
             <Text bold underline color={members.find(row => row.color)?.color}>
               {heading}
             </Text>
-            {members.toSorted((a, b) => Number(isTicked(a)) - Number(isTicked(b))).map(row => (
+            {inOrder(members).map(row => (
               <Box flexDirection="column">
                 <Box gap={1}>
                   {row.checkbox && (
@@ -235,6 +272,14 @@ export const register: Register = on => {
                       plain
                       label={tickedIds.includes(row.pr) ? '[x]' : '[ ]'}
                       onPress={toggleTick(row.pr)}
+                    />
+                  )}
+                  {row.canMarkLookingAt && (
+                    <Button
+                      key={`looking-at-${row.pr}`}
+                      plain
+                      label={isMarked(row) ? '(*)' : '( )'}
+                      onPress={toggleLookingAt(row.pr)}
                     />
                   )}
                   <Text>
