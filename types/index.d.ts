@@ -10,6 +10,7 @@ export type Row = {
   links: Link[]
   checkbox?: boolean
   canMarkLookingAt?: boolean
+  canSayLgtm?: boolean
 }
 
 export type Note = { id: string; pr?: string; url?: string; text: string; links: Link[] }

@@ -27,6 +27,11 @@ looking at now; a marked box reads `(*)`. One row on the board is marked at
 a time: ticking another row's box moves the mark there, and ticking the
 marked row again clears it. The marked row is drawn first under its heading.
 
+A row waiting on your review can carry an `lgtm` button, drawn before the
+pull request's number. Press it once your review is on GitHub: it sends
+"lgtm" and the pull request's number to Claude, such as "lgtm #250", so
+Claude reads your review now. It posts nothing to GitHub.
+
 Above the pull requests, a "Notes" section holds things that aren't a pull
 request's state, such as a merge. Each note has a checkbox; ticking it hides
 the note, and Claude is told it was seen.

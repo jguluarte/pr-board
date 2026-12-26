@@ -90,6 +90,14 @@ const inputSchema = {
               'While it is on the board with this set, ' +
               'the reply names it, e.g. "Looking at: #249."',
           },
+          canSayLgtm: {
+            type: 'boolean',
+            description:
+              'Draw an lgtm button; set it on rows waiting on the ' +
+              "user's review. Pressing it sends \"lgtm <pr>\" as the " +
+              'user, e.g. "lgtm #250": their review is posted on that ' +
+              'PR for you to read now. The button posts nothing itself.',
+          },
         },
         required: ['section', 'pr', 'what', 'state', 'links'],
       },
@@ -282,6 +290,13 @@ export const register: Register = on => {
     const askForRefresh = () =>
       $.prompt.submit({ text: 'refresh', asUser: true, consent: 'Pressed refresh on the PR board' })
 
+    const sayLgtm = (pr: string) => () =>
+      $.prompt.submit({
+        text: `lgtm ${pr}`,
+        asUser: true,
+        consent: `Pressed lgtm for ${pr} on the PR board`,
+      })
+
     const footer = (
       <Box gap={1}>
         <Text dimColor>Updated {updatedAt || 'never'}</Text>
@@ -382,6 +397,14 @@ export const register: Register = on => {
                       plain
                       label={isMarked(row) ? '(*)' : '( )'}
                       onPress={toggleLookingAt(row.pr)}
+                    />
+                  )}
+                  {row.canSayLgtm && (
+                    <Button
+                      key={`lgtm-${row.pr}`}
+                      plain
+                      label="lgtm"
+                      onPress={sayLgtm(row.pr)}
                     />
                   )}
                   <Text>
