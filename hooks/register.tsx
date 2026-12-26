@@ -359,19 +359,26 @@ export const register: Register = on => {
       members.toSorted((a, b) =>
         lookingAtFirst(a, b) || doneLast(a, b) || inReviewOrder(a, b))
 
-    const askForRefresh = () =>
-      $.prompt.submit({ text: 'refresh', asUser: true, consent: 'Pressed refresh on the PR board' })
+    // A press waits on what its handler returns, and a submit settles only
+    // once the session is idle and its turn starts: neither press awaits it.
+    const askForRefresh = () => {
+      $.prompt.submit({
+        text: 'refresh',
+        asUser: true,
+        consent: 'Pressed refresh on the PR board',
+      }).catch(error => $.ui.log(`pr-board: refresh not sent: ${error}`))
+    }
 
     const say = (verdict: Verdict, row: Row) => async () => {
       await stopLookingAt(row.pr)
       await update($, waitingOnCoder, current =>
         ({ ...current, [row.pr]: { verdict, state: row.state } }))
 
-      return $.prompt.submit({
+      $.prompt.submit({
         text: `${verdict} ${row.pr}`,
         asUser: true,
         consent: `Pressed ${verdict} for ${row.pr} on the PR board`,
-      })
+      }).catch(error => $.ui.log(`pr-board: ${verdict} not sent: ${error}`))
     }
 
     const footer = (
