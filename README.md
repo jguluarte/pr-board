@@ -6,8 +6,11 @@ the pull requests in play and what state each one is in.
 ## What the pane shows
 
 The pull requests are grouped under headings, such as "Ready for you" or
-"In work". Each heading can have its own colour, and the headings appear in
-the order Claude first used them.
+"In work". Each heading can have its own colour. Claude can send the
+headings in the order to draw them, as the `sectionOrder` input of `set`;
+any heading it leaves out follows in the order Claude first used it. Naming
+"🚧 In progress" there places the work in flight from the orchestrator's
+file. A heading with nothing under it isn't drawn.
 
 Under a heading, each pull request has:
 
@@ -22,28 +25,109 @@ A row can carry a checkbox you tick for your own tracking. A link labelled
 A row can also carry a round box, `( )`, to mark the pull request you're
 looking at now; a marked box reads `(*)`. One row on the board is marked at
 a time: ticking another row's box moves the mark there, and ticking the
-marked row again clears it. The marked row is drawn first under its heading,
-and the others keep their order.
+marked row again clears it. The marked row is drawn first under its heading.
 
 Above the pull requests, a "Notes" section holds things that aren't a pull
 request's state, such as a merge. Each note has a checkbox; ticking it hides
 the note, and Claude is told it was seen.
 
 The last line says when the pane was last updated, with a refresh button
-that sends "refresh" to Claude. Until Claude has reported anything, the
-pane says "No PR state yet."
+that sends "refresh" to Claude. Until there are pull requests, notes or work
+in flight to show, the pane says "No PR state yet."
 
 ## How it gets filled
 
-The mod gives Claude a tool, `set`, which replaces everything in the pane.
-Claude calls it whenever the state of a pull request changes, so the pane
-holds what Claude last reported. The mod does not read GitHub itself. The
-tool's reply tells Claude which pull request you're looking at, while its row
-is still on the board.
+The mod gives Claude a tool, `set`, which replaces the pull requests, the
+notes and the order of headings in the pane. Its `sectionOrder` input lists
+the headings in the order to draw them, and naming "🚧 In progress" in it
+places the work in flight. Claude calls `set` whenever the state of a pull
+request changes, so the pane holds what Claude last reported. The mod does
+not read GitHub itself. The tool's reply tells Claude which pull request
+you're looking at, while its row is still on the board.
 
 The pane opens when a session whose name ends in `-chat` starts, such as
 `claude -n pr-board-chat`. `/pr-board` opens it in any session, and again
 after it has been closed.
+
+## The orchestrator's file
+
+A repo can run an orchestrator beside the chat session: a session that
+starts coding agents, and knows the order pull requests should be reviewed
+in and what work is in flight. It keeps both in a file, and the pane reads
+the file.
+
+### Where it lives
+
+The file is `pr-board.json`. It goes in the folder Claude Code keeps for the
+project under `~/.claude/projects/`, such as `-Users-me-code-my-repo`: the
+one that holds the project's session transcripts (`*.jsonl`) and its
+`memory` folder.
+
+The pane reads the file from the folder that holds its own session's
+transcript, so start the orchestrator and the chat session in the same
+project folder.
+
+### What it holds
+
+```json
+{
+  "reviewOrder": ["#249", "#251", "#240"],
+  "inFlight": [
+    {
+      "what": "Settings page",
+      "now": "2 agents: rebuild, cold read",
+      "next": "review, then ready",
+      "links": [{ "label": "#252", "url": "https://github.com/o/r/pull/252" }]
+    },
+    { "what": "Docs audit", "now": "listing untrue lines", "links": [] }
+  ]
+}
+```
+
+`reviewOrder` lists pull requests in the order to review them, each named
+exactly as `set` names it in a row's `pr`. Under every heading, the rows it
+lists are drawn in its order, and the rows it doesn't list follow in the
+order Claude sent them. The row you're looking at still comes first, and
+ticked rows still come last.
+
+`inFlight` holds one entry per piece of work, however many agents are on
+it:
+
+| Field   | Holds                                                          |
+| ------- | -------------------------------------------------------------- |
+| `what`  | The piece of work, in a few words. Required.                   |
+| `now`   | What it is doing now. Required.                                |
+| `next`  | What comes after. Optional.                                    |
+| `links` | Its links, `{ "label", "url" }` each. Optional.                |
+
+`reviewOrder` and `inFlight` are both optional, and a missing one reads as
+an empty list.
+
+### How it is written
+
+The orchestrator is the file's only writer. It rewrites the whole file each
+time: it writes a temporary file in the same folder, then renames it to
+`pr-board.json`. The mod only reads it.
+
+### What the pane does with it
+
+The mod reads the file when a session starts or reloads the mod, then checks
+it every three seconds, and reads it again whenever its modified time
+changes. The pane redraws with what it read.
+
+The work in flight is drawn under the heading "🚧 In progress". The heading
+sits where `sectionOrder` puts it, or else where Claude first used it, or
+else after the headings Claude sent. When Claude's pull requests are under
+that heading too, they come first and the work in flight follows. Beside the
+heading, dimmed, is the time the file was last written, so a list from an
+orchestrator that has gone quiet shows its age. Each entry shows what it is,
+then what it is doing now, dimmed, on the line below, then "Next:" and what
+comes next when there is one, then its links. With no entries and no pull
+requests under it, there is no heading.
+
+With no file, the pane shows only what Claude sent. A file that doesn't
+parse, such as one caught halfway through a write, leaves the pane with what
+it read last. When the file is removed, what the pane drew from it goes too.
 
 ## Install
 

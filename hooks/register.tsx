@@ -1,13 +1,15 @@
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
-import type { Board, Link, Row } from '../types'
+import type { Board, Link, OrchestratorFile, Report, Row, Work } from '../types'
 
 const PANE = 'pr-board'
 const TITLE = 'PRs'
 const SET = 'mcp__pr-board__set'
 const STORY_PINK = '#F4C2C2'
 const TERMINAL_GREEN = '#33FF66'
+const IN_FLIGHT_HEADING = '🚧 In progress'
+const IN_FLIGHT_HEADING_COLOR = 'suggestion'
 
 const empty: Board = { rows: [], notes: [], updatedAt: '' }
 const board = atom({ plugin: 'pr-board', key: 'board' } as const, empty, {
@@ -27,6 +29,23 @@ const lookingAt = atom(
   { shape: 'lookingAt-1' },
 )
 
+const sectionOrder = atom(
+  { plugin: 'pr-board', key: 'sectionOrder' } as const,
+  [] as string[],
+  { shape: 'sectionOrder-1' },
+)
+
+const unwritten: OrchestratorFile = {
+  reviewOrder: [],
+  inFlight: [],
+  writtenAt: 0,
+}
+const orchestratorFile = atom(
+  { plugin: 'pr-board', key: 'orchestratorFile' } as const,
+  unwritten,
+  { shape: 'orchestratorFile-1' },
+)
+
 const linkSchema = {
   type: 'object',
   properties: { label: { type: 'string' }, url: { type: 'string' } },
@@ -44,7 +63,10 @@ const inputSchema = {
         properties: {
           section: {
             type: 'string',
-            description: 'The heading it sits under, e.g. "Ready for you", "Needs your word", "In work"; sections show in first-seen order',
+            description:
+              'The heading it sits under, e.g. "Ready for you", ' +
+              '"Needs your word", "In work"; sections show in sectionOrder, ' +
+              'then in first-seen order',
           },
           color: {
             type: 'string',
@@ -89,21 +111,74 @@ const inputSchema = {
         required: ['id', 'text', 'links'],
       },
     },
+    sectionOrder: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        'Section headings in the order to draw them; sections it leaves out ' +
+        'follow in first-seen order, and a heading with nothing under it ' +
+        "draws nothing. The work in flight from the orchestrator's file " +
+        `draws under "${IN_FLIGHT_HEADING}": name that heading to place it.`,
+    },
   },
   required: ['rows'],
 }
 
-const sectionsOf = (rows: Row[]) => {
-  const sections = new Map<string, Row[]>()
-  for (const row of rows) {
-    sections.set(row.section, [...(sections.get(row.section) ?? []), row])
-  }
+const sectionsOf = (rows: Row[], headingOrder: string[], inFlight: Work[]) => {
+  const rowHeadings = rows.map(row => row.section)
+  const headings = new Set([...headingOrder, ...rowHeadings])
+  if (inFlight.length > 0) headings.add(IN_FLIGHT_HEADING)
 
-  return [...sections.entries()]
+  return [...headings]
+    .map(heading => ({
+      heading,
+      members: rows.filter(row => row.section === heading),
+      inFlight: heading === IN_FLIGHT_HEADING ? inFlight : [],
+    }))
+    .filter(section => section.members.length + section.inFlight.length > 0)
+}
+
+const headingColor = (heading: string, members: Row[]) => {
+  const memberColor = members.find(row => row.color)?.color
+  if (heading !== IN_FLIGHT_HEADING) return memberColor
+
+  return memberColor ?? IN_FLIGHT_HEADING_COLOR
 }
 
 const isLookingAt = (row: Row, lookingAtId: string | null) =>
   Boolean(row.canMarkLookingAt) && row.pr === lookingAtId
+
+const clockTime = (ms: number) => new Date(ms).toTimeString().slice(0, 5)
+
+const orchestratorFilePath = async ($: EngineInterface) => {
+  const { transcriptPath } = await $.session.info()
+  const lastSlash = transcriptPath.lastIndexOf('/')
+  const transcriptFolder = transcriptPath.slice(0, lastSlash)
+
+  return `${transcriptFolder}/pr-board.json`
+}
+
+const rereadOrchestratorFile = async ($: EngineInterface) => {
+  const path = await orchestratorFilePath($)
+  const stat = await $.fs.stat(path).catch(() => undefined)
+  const writtenAt = stat?.mtimeMs ?? 0
+  const lastRead = await read($, orchestratorFile)
+  if (writtenAt === lastRead.writtenAt) return
+
+  if (!stat) return update($, orchestratorFile, () => unwritten)
+
+  const file = await $.fs.read(path).then(JSON.parse).catch(() => undefined)
+  if (!file) return
+
+  const { reviewOrder = [], inFlight = [] }: Partial<OrchestratorFile> = file
+  await update($, orchestratorFile, () =>
+    ({ reviewOrder, inFlight, writtenAt }))
+}
+
+const followOrchestratorFile = ($: EngineInterface) => {
+  $.clock.every(3000, () => rereadOrchestratorFile($))
+  void rereadOrchestratorFile($)
+}
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -116,6 +191,7 @@ export const register: Register = on => {
       isDeferred: false,
     })
     await $.command.register({ name: 'pr-board', description: 'Show the PR board pane' })
+    followOrchestratorFile($)
 
     return next(e)
   })
@@ -137,9 +213,11 @@ export const register: Register = on => {
   })
 
   on('tool.run', { tool: SET }, async ($, e) => {
-    const { rows, notes = [] } = e as unknown as Partial<Board> & Pick<Board, 'rows'>
-    const updatedAt = new Date().toTimeString().slice(0, 5)
+    const report = e as unknown as Report
+    const { rows, notes = [] } = report
+    const updatedAt = clockTime(Date.now())
     await update($, board, () => ({ rows, notes, updatedAt }))
+    await update($, sectionOrder, () => report.sectionOrder ?? [])
 
     const lookingAtId = await read($, lookingAt)
     const lookingAtRow = rows.find(row => isLookingAt(row, lookingAtId))
@@ -165,6 +243,7 @@ export const register: Register = on => {
     const { Box, Text, Link, Button } = $.ui.resolve(e)
 
     const { rows, notes, updatedAt } = await read($, board)
+    const headingOrder = await read($, sectionOrder)
     const seenIds = await read($, seen)
     const unseen = notes.filter(note => !seenIds.includes(note.id))
     const markSeen = (id: string) => () => update($, seen, ids => [...ids, id].slice(-200))
@@ -179,12 +258,22 @@ export const register: Register = on => {
       update($, lookingAt, current => (current === id ? null : id))
     const isMarked = (row: Row) => isLookingAt(row, lookingAtId)
 
+    const { reviewOrder, inFlight, writtenAt } = await read($, orchestratorFile)
+    const reviewPosition = (row: Row) => {
+      const position = reviewOrder.indexOf(row.pr)
+
+      return position === -1 ? reviewOrder.length : position
+    }
+
     const lookingAtFirst = (a: Row, b: Row) =>
       Number(isMarked(b)) - Number(isMarked(a))
     const tickedLast = (a: Row, b: Row) =>
       Number(isTicked(a)) - Number(isTicked(b))
+    const inReviewOrder = (a: Row, b: Row) =>
+      reviewPosition(a) - reviewPosition(b)
     const inOrder = (members: Row[]) =>
-      members.toSorted((a, b) => lookingAtFirst(a, b) || tickedLast(a, b))
+      members.toSorted((a, b) =>
+        lookingAtFirst(a, b) || tickedLast(a, b) || inReviewOrder(a, b))
 
     const askForRefresh = () =>
       $.prompt.submit({ text: 'refresh', asUser: true, consent: 'Pressed refresh on the PR board' })
@@ -196,7 +285,7 @@ export const register: Register = on => {
       </Box>
     )
 
-    if (rows.length === 0 && unseen.length === 0) {
+    if (rows.length === 0 && unseen.length === 0 && inFlight.length === 0) {
       return (
         <Box flexDirection="column" flexGrow={1} justifyContent="space-between">
           <Text dimColor>No PR state yet.</Text>
@@ -258,12 +347,21 @@ export const register: Register = on => {
           </Box>
         )}
 
-        {sectionsOf(rows).map(([heading, members]) => (
+        {sectionsOf(rows, headingOrder, inFlight).map(section => (
           <Box flexDirection="column" gap={1}>
-            <Text bold underline color={members.find(row => row.color)?.color}>
-              {heading}
-            </Text>
-            {inOrder(members).map(row => (
+            <Box gap={1}>
+              <Text
+                bold
+                underline
+                color={headingColor(section.heading, section.members)}
+              >
+                {section.heading}
+              </Text>
+              {section.inFlight.length > 0 && (
+                <Text dimColor>as of {clockTime(writtenAt)}</Text>
+              )}
+            </Box>
+            {inOrder(section.members).map(row => (
               <Box flexDirection="column">
                 <Box gap={1}>
                   {row.checkbox && (
@@ -290,6 +388,20 @@ export const register: Register = on => {
                   <Text dimColor>{row.state}</Text>
                 </Box>
                 {row.links.length > 0 && links(row.links)}
+              </Box>
+            ))}
+            {section.inFlight.map(work => (
+              <Box flexDirection="column">
+                <Text>{work.what}</Text>
+                <Box paddingLeft={2}>
+                  <Text dimColor>{work.now}</Text>
+                </Box>
+                {work.next && (
+                  <Box paddingLeft={2}>
+                    <Text dimColor>Next: {work.next}</Text>
+                  </Box>
+                )}
+                {work.links && work.links.length > 0 && links(work.links)}
               </Box>
             ))}
           </Box>
