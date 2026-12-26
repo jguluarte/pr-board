@@ -124,6 +124,9 @@ const inputSchema = {
   required: ['rows'],
 }
 
+const isInFlight = (row: Row, inFlight: Work[]) =>
+  inFlight.some(work => work.links?.some(link => link.label === row.pr))
+
 const sectionsOf = (rows: Row[], headingOrder: string[], inFlight: Work[]) => {
   const rowHeadings = rows.map(row => row.section)
   const headings = new Set([...headingOrder, ...rowHeadings])
@@ -132,7 +135,8 @@ const sectionsOf = (rows: Row[], headingOrder: string[], inFlight: Work[]) => {
   return [...headings]
     .map(heading => ({
       heading,
-      members: rows.filter(row => row.section === heading),
+      members: rows.filter(row =>
+        row.section === heading && !isInFlight(row, inFlight)),
       inFlight: heading === IN_FLIGHT_HEADING ? inFlight : [],
     }))
     .filter(section => section.members.length + section.inFlight.length > 0)

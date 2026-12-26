@@ -125,6 +125,13 @@ then what it is doing now, dimmed, on the line below, then "Next:" and what
 comes next when there is one, then its links. With no entries and no pull
 requests under it, there is no heading.
 
+An entry with a link whose label names a row's pull request, exactly as
+`set` names it in `pr`, such as `#252`, moves that pull request under the
+work in flight. While the entry is in the file, the row isn't drawn under its
+own heading: the entry stands for it, and its `now` says who has it and what
+they're doing. Once the orchestrator takes the entry out, the row is drawn
+under its heading again, as Claude last sent it.
+
 With no file, the pane shows only what Claude sent. A file that doesn't
 parse, such as one caught halfway through a write, leaves the pane with what
 it read last. When the file is removed, what the pane drew from it goes too.
