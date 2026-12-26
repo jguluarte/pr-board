@@ -18,6 +18,10 @@ An agent commits on a branch in its worktree. The repo's Coder,
 written message. Justin doesn't review it. This is his standing merge word
 for this repo.
 
+An Opus agent reviews most diffs before Coder lands them. Coder reads a small
+one, a few lines, itself. In his words: "I think you can probably have an opus
+agent do the reviewing most of the time."
+
 A PR opens only for work Justin is actively taking part in.
 
 ## Where requests come from
@@ -29,6 +33,11 @@ session briefs them to Coder.
 ## After a merge
 
 Sessions pick up the change with `claude plugin update pr-board`.
+
+Every change to what the mod ships raises the version in
+`.claude-plugin/plugin.json`, because that command installs only when the
+version has changed. A change under `.claude/` alone doesn't raise it: nothing
+a session installs changes.
 
 ## How the pane is used
 
