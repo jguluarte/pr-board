@@ -24,6 +24,13 @@ agent do the reviewing most of the time."
 
 A PR opens only for work Justin is actively taking part in.
 
+## Main stays loadable
+
+Main loads as a working mod at every commit. Sessions in his other repos can
+load the mod straight from the main checkout at `~/code/pr-board`, through a
+symlink. Work happens in worktrees, and the main checkout moves only when a
+reviewed change lands.
+
 ## Where requests come from
 
 Requests and feedback arrive by cross-session message from the `-chat`
@@ -32,12 +39,23 @@ session briefs them to Coder.
 
 ## After a merge
 
-Sessions pick up the change with `claude plugin update pr-board`.
-
 Every change to what the mod ships raises the version in
-`.claude-plugin/plugin.json`, because that command installs only when the
-version has changed. A change under `.claude/` alone doesn't raise it: nothing
-a session installs changes.
+`.claude-plugin/plugin.json`. Once it lands on main, Coder tells this repo's
+chat session, `pr-board-chat`, the new version. Chat then updates Justin's
+user-scope install, so his sessions load the current mod:
+
+```sh
+claude plugin marketplace update pr-board
+claude plugin update pr-board
+```
+
+In his words: "as things merge into the main of this repo - you have consent
+to install / update the plugin".
+
+The second command installs only when the version has changed, which is why
+each of those changes raises it. A change under `.claude/` alone doesn't raise
+the version, and chat runs neither command for it: nothing a session installs
+changes.
 
 ## How the pane is used
 
