@@ -10,6 +10,7 @@ export type Row = {
   links: Link[]
   checkbox?: boolean
   canMarkLookingAt?: boolean
+  isDiscussion?: boolean
   canSayLgtm?: boolean
   canSayNeedsCoder?: boolean
   waitingFor?: string

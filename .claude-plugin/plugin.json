@@ -1,1 +1,1 @@
-{ "name": "pr-board", "version": "0.11.0", "description": "A pane beside the chat holding the open PRs and what waits on you", "types": "./types/index.d.ts" }
+{ "name": "pr-board", "version": "0.12.0", "description": "A pane beside the chat holding the open PRs and what waits on you", "types": "./types/index.d.ts" }

@@ -37,6 +37,12 @@ away you can see what you were reviewing and that it moved. The row is drawn
 first under its heading, and the work first among the work in flight. Pressing
 the red `(*)` clears the mark.
 
+A row can stand for a topic to talk through with Claude, such as `eslint`,
+in place of a pull request. Ticking its round box sends "discuss" and its
+name to Claude, such as "discuss eslint", so Claude turns to that topic with
+you. Unticking it, or moving the mark on to another row, sends nothing more.
+The row stays until Claude leaves it out, once the discussion is settled.
+
 A row waiting on you can carry an `lgtm` button and a `needs coder` button.
 Neither posts anything to GitHub.
 
@@ -103,7 +109,8 @@ notes and the order of headings in the pane. Its `sectionOrder` input lists
 the headings in the order to draw them, and naming "🚧 In progress" in it
 places the work in flight and the rows you pressed `lgtm` on; naming
 "💬 Waiting on Coder" places the rows you pressed `needs coder` on. A row's
-`waitingFor` input is what you're waiting on Coder for. Claude calls
+`waitingFor` input is what you're waiting on Coder for, and its
+`isDiscussion` input makes it a topic to talk through. Claude calls
 `set` whenever the state of a pull request changes, so the pane holds what
 Claude last reported. The mod does not read GitHub itself. The tool's reply
 tells Claude which pull request you're looking at, while its row is still on

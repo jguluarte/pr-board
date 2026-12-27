@@ -32,6 +32,7 @@ const headingFor: Record<Verdict, string> = {
   'lgtm': IN_FLIGHT_HEADING,
   'needs coder': WAITING_ON_CODER_HEADING,
 }
+const DISCUSS = 'discuss'
 
 const empty: Board = { rows: [], notes: [], updatedAt: '' }
 const board = atom({ plugin: 'pr-board', key: 'board' } as const, empty, {
@@ -144,6 +145,17 @@ const inputSchema = {
               'the PR there, drawn bold and red. While the marked PR is in ' +
               'the rows just set, the reply names it, e.g. ' +
               '"Looking at: #249."',
+          },
+          isDiscussion: {
+            type: 'boolean',
+            description:
+              'The row is a topic to talk through with the user, not a PR; ' +
+              'it means something only with canMarkLookingAt, and draws as ' +
+              'any other row. When the user ticks its round box, the pane ' +
+              `sends "${DISCUSS} <pr>" as the user, e.g. ` +
+              `"${DISCUSS} eslint": they are turning to that topic with you ` +
+              'now, so take it up. The pane never removes the row: once the ' +
+              'discussion is settled, leave the row out of the next set.',
           },
           canSayLgtm: {
             type: 'boolean',
@@ -476,8 +488,13 @@ export const register: Register = on => {
       update($, ticked, ids => (ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id]))
 
     const lookingAtId = await read($, lookingAt)
-    const toggleLookingAt = (id: string) => () =>
-      update($, lookingAt, current => (current === id ? null : id))
+    const toggleLookingAt = (row: Row) => async () => {
+      const markedId = await update($, lookingAt, current =>
+        (current === row.pr ? null : row.pr))
+      if (row.isDiscussion && isLookingAt(row, markedId)) {
+        say(`${DISCUSS} ${row.pr}`)
+      }
+    }
     const isMarked = (row: Row) => isLookingAt(row, lookingAtId)
     const isMarkedWork = (work: Work) => isWorkOn(work, lookingAtId)
     const stopLookingAt = (pr: string) =>
@@ -533,26 +550,24 @@ export const register: Register = on => {
       .filter(section => section.members.length + section.inFlight.length > 0)
 
     // A press waits on what its handler returns, and a submit settles only
-    // once the session is idle and its turn starts: neither press awaits it.
-    const askForRefresh = () => {
+    // once the session is idle and its turn starts: no press awaits it.
+    const say = (text: string) => {
       void $.prompt.submit({
-        text: 'refresh',
+        text,
         asUser: true,
-        consent: 'Pressed refresh on the PR board',
+        consent: `Pressed ${text} on the PR board`,
       })
     }
 
-    const say = (verdict: Verdict, row: Row) => async () => {
+    const askForRefresh = () => say('refresh')
+
+    const sayVerdict = (verdict: Verdict, row: Row) => async () => {
       const saidAt = Date.now()
       await stopLookingAt(row.pr)
       await update($, waitingOnCoder, current =>
         ({ ...current, [row.pr]: { verdict, state: row.state, saidAt } }))
 
-      void $.prompt.submit({
-        text: `${verdict} ${row.pr}`,
-        asUser: true,
-        consent: `Pressed ${verdict} for ${row.pr} on the PR board`,
-      })
+      say(`${verdict} ${row.pr}`)
     }
 
     const footer = (
@@ -604,7 +619,7 @@ export const register: Register = on => {
             key={`looking-at-${row.pr}`}
             plain
             label={isMarked(row) ? '(*)' : '( )'}
-            onPress={toggleLookingAt(row.pr)}
+            onPress={toggleLookingAt(row)}
           />
         )
       }
@@ -625,7 +640,7 @@ export const register: Register = on => {
         key={`${verdict}-${row.pr}`}
         plain
         label={verdict}
-        onPress={say(verdict, row)}
+        onPress={sayVerdict(verdict, row)}
       >
         <Text dimColor underline>{verdict}</Text>
       </Button>
