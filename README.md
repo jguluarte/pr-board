@@ -10,8 +10,9 @@ The pull requests are grouped under headings, such as "Ready for you" or
 headings in the order to draw them, as the `sectionOrder` input of `set`;
 any heading it leaves out follows in the order Claude first used it. Naming
 "🚧 In progress" there places the work in flight from the orchestrator's
-file and the rows you pressed `lgtm` on. A heading with nothing under it
-isn't drawn.
+file and the rows you pressed `lgtm` on, and naming "💬 Waiting on Coder"
+places the rows you pressed `needs coder` on. A heading with nothing under
+it isn't drawn.
 
 Under a heading, each pull request has:
 
@@ -55,8 +56,12 @@ After `lgtm`, Coder has the pull request: its row moves under
 box or the buttons. In place of its state it shows, dimmed, "lgtm" and the
 time you pressed it, such as "lgtm 14:05". Its links stay.
 
-After `needs coder`, the button reads `✓ needs coder`, and the row is drawn
-last under its heading, below ticked rows, out of your way.
+After `needs coder`, you're waiting on Coder's answer: the row moves under
+"💬 Waiting on Coder", a heading in grey that sits right below the heading
+the row came from, so it's out of the list you're working down. There the
+row is one line, dimmed and italic: its number and what you're waiting for,
+in a few words, which Claude sends once it knows what you asked. Until then
+the line shows what the pull request is.
 
 Either way, the row comes back to its place under its own heading, as Claude
 sent it, when Claude sends it with a different state, which Claude does once
@@ -86,6 +91,7 @@ there; the mod draws whatever Claude sends, longer text included.
 | `pr`              | 16 characters, with a button and the round box         |
 | `what`            | 40 characters, one line                                |
 | `state`           | 80 characters, two lines                               |
+| `waitingFor`      | 30 characters, on one line with `pr`                   |
 | `links`           | Labels that fit one line together, about 36 characters |
 | A note's `text`   | 110 characters, three lines                            |
 | A heading         | 26 characters                                          |
@@ -95,7 +101,9 @@ there; the mod draws whatever Claude sends, longer text included.
 The mod gives Claude a tool, `set`, which replaces the pull requests, the
 notes and the order of headings in the pane. Its `sectionOrder` input lists
 the headings in the order to draw them, and naming "🚧 In progress" in it
-places the work in flight and the rows you pressed `lgtm` on. Claude calls
+places the work in flight and the rows you pressed `lgtm` on; naming
+"💬 Waiting on Coder" places the rows you pressed `needs coder` on. A row's
+`waitingFor` input is what you're waiting on Coder for. Claude calls
 `set` whenever the state of a pull request changes, so the pane holds what
 Claude last reported. The mod does not read GitHub itself. The tool's reply
 tells Claude which pull request you're looking at, while its row is still on
@@ -144,7 +152,7 @@ project folder.
 exactly as `set` names it in a row's `pr`. Under every heading, the rows it
 lists are drawn in its order, and the rows it doesn't list follow in the
 order Claude sent them. The row you're looking at still comes first, and
-ticked rows and rows waiting on Coder after `needs coder` still come last.
+ticked rows still come last.
 
 `inFlight` holds one entry per piece of work, however many agents are on
 it:

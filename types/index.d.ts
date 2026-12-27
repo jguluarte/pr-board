@@ -12,6 +12,7 @@ export type Row = {
   canMarkLookingAt?: boolean
   canSayLgtm?: boolean
   canSayNeedsCoder?: boolean
+  waitingFor?: string
 }
 
 export type Note = { id: string; pr?: string; url?: string; text: string; links: Link[] }

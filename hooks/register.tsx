@@ -19,6 +19,13 @@ const STORY_PINK = '#F4C2C2'
 const TERMINAL_GREEN = '#33FF66'
 const IN_FLIGHT_HEADING = '🚧 In progress'
 const IN_FLIGHT_HEADING_COLOR = 'suggestion'
+const WAITING_ON_CODER_HEADING = '💬 Waiting on Coder'
+const WAITING_ON_CODER_HEADING_COLOR = 'inactive'
+
+const headingFor: Record<Verdict, string> = {
+  'lgtm': IN_FLIGHT_HEADING,
+  'needs coder': WAITING_ON_CODER_HEADING,
+}
 
 const empty: Board = { rows: [], notes: [], updatedAt: '' }
 const board = atom({ plugin: 'pr-board', key: 'board' } as const, empty, {
@@ -145,9 +152,23 @@ const inputSchema = {
               'Draw a needs coder button; set it on rows waiting on the ' +
               "user's review. Pressing it sends \"needs coder <pr>\" as the " +
               'user, e.g. "needs coder #252": they asked Coder something ' +
-              'on that PR and wait for its answer. The row then draws last ' +
-              'in its section. Leave its state text unchanged until Coder ' +
-              'has responded: a changed state is what brings the row back.',
+              'on that PR and wait for its answer. The pane then moves the ' +
+              `row under "${WAITING_ON_CODER_HEADING}" itself, as one line ` +
+              'with its pr and waitingFor: do not move it. Leave its state ' +
+              'text unchanged until Coder has responded, and change it once ' +
+              "the PR is the user's again: a changed state is what brings " +
+              'the row back.',
+          },
+          waitingFor: {
+            type: 'string',
+            description:
+              'What the user is waiting on Coder for, in a few words, e.g. ' +
+              '"why the cache moved". Set it once you receive ' +
+              '"needs coder <pr>" and know what they asked. Drawn beside ' +
+              `the pr under "${WAITING_ON_CODER_HEADING}", in place of ` +
+              'what, which is drawn when this is left out. Setting or ' +
+              'changing it does not bring the row back; only a changed ' +
+              'state does. Up to 30 characters',
           },
         },
         required: ['section', 'pr', 'what', 'state', 'links'],
@@ -181,7 +202,10 @@ const inputSchema = {
         'follow in first-seen order, and a heading with nothing under it ' +
         "draws nothing. The work in flight from the orchestrator's file and " +
         `the rows lgtm was pressed on draw under "${IN_FLIGHT_HEADING}": ` +
-        'name that heading to place them.',
+        'name that heading to place them. The rows needs coder was pressed ' +
+        `on draw under "${WAITING_ON_CODER_HEADING}", right below the ` +
+        'heading the first of them was sent under: name that heading to ' +
+        'place it elsewhere.',
     },
   },
   required: ['rows'],
@@ -194,6 +218,10 @@ const isInFlight = (row: Row, inFlight: Work[]) =>
   inFlight.some(work => isWorkOn(work, row.pr))
 
 const headingColor = (heading: string, members: Row[]) => {
+  if (heading === WAITING_ON_CODER_HEADING) {
+    return WAITING_ON_CODER_HEADING_COLOR
+  }
+
   const sentUnder = members.filter(row => row.section === heading)
   const memberColor = sentUnder.find(row => row.color)?.color
   if (heading !== IN_FLIGHT_HEADING) return memberColor
@@ -336,12 +364,12 @@ export const register: Register = on => {
       update($, lookingAt, current => (current === pr ? null : current))
 
     const waiting = await read($, waitingOnCoder)
-    const hasVerdict = (row: Row, verdict: Verdict) =>
-      waitOnCoder(row, waiting)?.verdict === verdict
-    const hasLgtm = (row: Row) => hasVerdict(row, 'lgtm')
-    const hasNeedsCoder = (row: Row) => hasVerdict(row, 'needs coder')
-    const headingOf = (row: Row) =>
-      hasLgtm(row) ? IN_FLIGHT_HEADING : row.section
+    const hasVerdict = (row: Row) => Boolean(waitOnCoder(row, waiting))
+    const headingOf = (row: Row) => {
+      const wait = waitOnCoder(row, waiting)
+
+      return wait ? headingFor[wait.verdict] : row.section
+    }
 
     const { reviewOrder, inFlight, writtenAt } = await read($, orchestratorFile)
     const reviewPosition = (row: Row) => {
@@ -352,23 +380,30 @@ export const register: Register = on => {
 
     const lookingAtFirst = (a: Row, b: Row) =>
       Number(isMarked(b)) - Number(isMarked(a))
-    const needsCoderLast = (a: Row, b: Row) =>
-      Number(hasNeedsCoder(a)) - Number(hasNeedsCoder(b))
     const tickedLast = (a: Row, b: Row) =>
       Number(isTicked(a)) - Number(isTicked(b))
-    const doneLast = (a: Row, b: Row) =>
-      needsCoderLast(a, b) || tickedLast(a, b)
     const inReviewOrder = (a: Row, b: Row) =>
       reviewPosition(a) - reviewPosition(b)
     const inOrder = (members: Row[]) =>
       members.toSorted((a, b) =>
-        lookingAtFirst(a, b) || doneLast(a, b) || inReviewOrder(a, b))
+        lookingAtFirst(a, b) || tickedLast(a, b) || inReviewOrder(a, b))
     const lookingAtWorkFirst = (a: Work, b: Work) =>
       Number(isMarkedWork(b)) - Number(isMarkedWork(a))
 
+    const placeWaitingOnCoder = (headings: string[]) => {
+      const isPlaced = headings.includes(WAITING_ON_CODER_HEADING)
+      const first = rows.find(row =>
+        headingOf(row) === WAITING_ON_CODER_HEADING)
+      if (isPlaced || !first) return headings
+
+      const below = headings.indexOf(first.section) + 1
+
+      return headings.toSpliced(below, 0, WAITING_ON_CODER_HEADING)
+    }
+
     const rowHeadings = rows.map(row => row.section)
     const headings = [...headingOrder, ...rowHeadings, IN_FLIGHT_HEADING]
-    const sections = [...new Set(headings)]
+    const sections = placeWaitingOnCoder([...new Set(headings)])
       .map(heading => ({
         heading,
         members: rows.filter(row =>
@@ -473,7 +508,7 @@ export const register: Register = on => {
     )
 
     const lookingAtBox = (row: Row) => {
-      if (row.canMarkLookingAt && !hasLgtm(row)) {
+      if (row.canMarkLookingAt && !hasVerdict(row)) {
         return (
           <Button
             key={`looking-at-${row.pr}`}
@@ -495,20 +530,16 @@ export const register: Register = on => {
       <Text dimColor wrap="clip">{'─'.repeat(e.props.bodyColumns)}</Text>
     )
 
-    const sayButton = (verdict: Verdict, row: Row) => {
-      const label = hasVerdict(row, verdict) ? `✓ ${verdict}` : verdict
-
-      return (
-        <Button
-          key={`${verdict}-${row.pr}`}
-          plain
-          label={label}
-          onPress={say(verdict, row)}
-        >
-          <Text dimColor underline>{label}</Text>
-        </Button>
-      )
-    }
+    const sayButton = (verdict: Verdict, row: Row) => (
+      <Button
+        key={`${verdict}-${row.pr}`}
+        plain
+        label={verdict}
+        onPress={say(verdict, row)}
+      >
+        <Text dimColor underline>{verdict}</Text>
+      </Button>
+    )
 
     const verdictButtons = (row: Row) => (
       <Box gap={2}>
@@ -525,7 +556,7 @@ export const register: Register = on => {
     }
 
     const rowTop = (row: Row) => {
-      if (hasLgtm(row) || !canSayVerdict(row)) {
+      if (hasVerdict(row) || !canSayVerdict(row)) {
         return (
           <Box gap={1}>
             {tickBox(row)}
@@ -550,6 +581,26 @@ export const register: Register = on => {
         </Box>
       )
     }
+
+    const fullRow = (row: Row) => (
+      <Box flexDirection="column">
+        {rowTop(row)}
+        <Text dimColor>{stateLine(row)}</Text>
+        {row.links.length > 0 && links(row.links)}
+      </Box>
+    )
+
+    const shortRow = (row: Row) => (
+      <Text dimColor italic>
+        {prName(row)} {row.waitingFor ?? row.what}
+      </Text>
+    )
+
+    const shortRows = (members: Row[]) => (
+      <Box flexDirection="column">
+        {members.map(shortRow)}
+      </Box>
+    )
 
     return (
       <Box flexDirection="column" flexGrow={1} gap={1}>
@@ -588,13 +639,9 @@ export const register: Register = on => {
                 <Text dimColor>as of {clockTime(writtenAt)}</Text>
               )}
             </Box>
-            {inOrder(section.members).map(row => (
-              <Box flexDirection="column">
-                {rowTop(row)}
-                <Text dimColor>{stateLine(row)}</Text>
-                {row.links.length > 0 && links(row.links)}
-              </Box>
-            ))}
+            {section.heading === WAITING_ON_CODER_HEADING
+              ? shortRows(inOrder(section.members))
+              : inOrder(section.members).map(row => fullRow(row))}
             {section.inFlight.toSorted(lookingAtWorkFirst).map(work => (
               <Box flexDirection="column">
                 <Box gap={1}>
