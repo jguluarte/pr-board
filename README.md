@@ -24,9 +24,17 @@ A row can carry a checkbox you tick for your own tracking. A link labelled
 `story` is drawn pink and italic, and one ending in "commits" in green.
 
 A row can also carry a round box, `( )`, to mark the pull request you're
-looking at now; a marked box reads `(*)`. One row on the board is marked at
-a time: ticking another row's box moves the mark there, and ticking the
-marked row again clears it. The marked row is drawn first under its heading.
+looking at now; a marked box reads `(*)`. One pull request is marked at a
+time: ticking another row's box moves the mark there, and ticking the marked
+row again clears it. The marked row is drawn first under its heading.
+
+The mark stays with the pull request when its row no longer offers the round
+box: when Claude sends its row under another heading without the round box,
+or when work in flight stands for it. There the mark is a bold red `(*)`,
+before the pull request's number or before what the work is, so after a while
+away you can see what you were reviewing and that it moved. The row is drawn
+first under its heading, and the work first among the work in flight. Pressing
+the red `(*)` clears the mark.
 
 A row waiting on you can carry an `lgtm` button and a `needs coder` button.
 Neither posts anything to GitHub.

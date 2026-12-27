@@ -118,11 +118,13 @@ const inputSchema = {
           canMarkLookingAt: {
             type: 'boolean',
             description:
-              'Draw a round box the user ticks to mark the one row ' +
+              'Draw a round box the user ticks to mark the one PR ' +
               'they are looking at now; set it on rows waiting on them. ' +
               'The marked row is drawn first in its section. ' +
-              'While it is on the board with this set, ' +
-              'the reply names it, e.g. "Looking at: #249."',
+              'If a later set sends its row without this, the mark follows ' +
+              'the PR there, drawn bold and red. While the marked PR is in ' +
+              'the rows just set, the reply names it, e.g. ' +
+              '"Looking at: #249."',
           },
           canSayLgtm: {
             type: 'boolean',
@@ -185,8 +187,11 @@ const inputSchema = {
   required: ['rows'],
 }
 
+const isWorkOn = (work: Work, pr: string | null) =>
+  Boolean(work.links?.some(link => link.label === pr))
+
 const isInFlight = (row: Row, inFlight: Work[]) =>
-  inFlight.some(work => work.links?.some(link => link.label === row.pr))
+  inFlight.some(work => isWorkOn(work, row.pr))
 
 const headingColor = (heading: string, members: Row[]) => {
   const sentUnder = members.filter(row => row.section === heading)
@@ -197,10 +202,13 @@ const headingColor = (heading: string, members: Row[]) => {
 }
 
 const isLookingAt = (row: Row, lookingAtId: string | null) =>
-  Boolean(row.canMarkLookingAt) && row.pr === lookingAtId
+  row.pr === lookingAtId
 
-const isWaitingOnCoder = (row: Row, waiting: WaitingOnCoder) =>
-  waiting[row.pr]?.state === row.state
+const waitOnCoder = (row: Row, waiting: WaitingOnCoder) => {
+  const wait = waiting[row.pr]
+
+  return wait?.state === row.state ? wait : undefined
+}
 
 const canSayVerdict = (row: Row) =>
   Boolean(row.canSayLgtm || row.canSayNeedsCoder)
@@ -276,10 +284,13 @@ export const register: Register = on => {
     await update($, board, () => ({ rows, notes, updatedAt }))
     await update($, sectionOrder, () => report.sectionOrder ?? [])
     await update($, waitingOnCoder, waiting => {
-      const stillWaiting = rows.filter(row => isWaitingOnCoder(row, waiting))
+      const stillWaiting = rows.flatMap(row => {
+        const wait = waitOnCoder(row, waiting)
 
-      return Object.fromEntries(
-        stillWaiting.map(row => [row.pr, waiting[row.pr]]))
+        return wait ? [[row.pr, wait]] : []
+      })
+
+      return Object.fromEntries(stillWaiting)
     })
 
     const lookingAtId = await read($, lookingAt)
@@ -320,13 +331,13 @@ export const register: Register = on => {
     const toggleLookingAt = (id: string) => () =>
       update($, lookingAt, current => (current === id ? null : id))
     const isMarked = (row: Row) => isLookingAt(row, lookingAtId)
+    const isMarkedWork = (work: Work) => isWorkOn(work, lookingAtId)
     const stopLookingAt = (pr: string) =>
       update($, lookingAt, current => (current === pr ? null : current))
 
     const waiting = await read($, waitingOnCoder)
-    const isWaiting = (row: Row) => isWaitingOnCoder(row, waiting)
     const hasVerdict = (row: Row, verdict: Verdict) =>
-      isWaiting(row) && waiting[row.pr].verdict === verdict
+      waitOnCoder(row, waiting)?.verdict === verdict
     const hasLgtm = (row: Row) => hasVerdict(row, 'lgtm')
     const hasNeedsCoder = (row: Row) => hasVerdict(row, 'needs coder')
     const headingOf = (row: Row) =>
@@ -352,6 +363,8 @@ export const register: Register = on => {
     const inOrder = (members: Row[]) =>
       members.toSorted((a, b) =>
         lookingAtFirst(a, b) || doneLast(a, b) || inReviewOrder(a, b))
+    const lookingAtWorkFirst = (a: Work, b: Work) =>
+      Number(isMarkedWork(b)) - Number(isMarkedWork(a))
 
     const rowHeadings = rows.map(row => row.section)
     const headings = [...headingOrder, ...rowHeadings, IN_FLIGHT_HEADING]
@@ -448,15 +461,33 @@ export const register: Register = on => {
       />
     )
 
-    const lookingAtBox = (row: Row) =>
-      row.canMarkLookingAt && !hasLgtm(row) && (
-        <Button
-          key={`looking-at-${row.pr}`}
-          plain
-          label={isMarked(row) ? '(*)' : '( )'}
-          onPress={toggleLookingAt(row.pr)}
-        />
-      )
+    const movedMark = (
+      <Button
+        key="moved-mark"
+        plain
+        label="(*)"
+        onPress={() => update($, lookingAt, () => null)}
+      >
+        <Text bold color="error">(*)</Text>
+      </Button>
+    )
+
+    const lookingAtBox = (row: Row) => {
+      if (row.canMarkLookingAt && !hasLgtm(row)) {
+        return (
+          <Button
+            key={`looking-at-${row.pr}`}
+            plain
+            label={isMarked(row) ? '(*)' : '( )'}
+            onPress={toggleLookingAt(row.pr)}
+          />
+        )
+      }
+
+      if (isMarked(row)) return movedMark
+
+      return null
+    }
 
     const title = (row: Row) => <Text bold>{row.what}</Text>
 
@@ -487,9 +518,10 @@ export const register: Register = on => {
     )
 
     const stateLine = (row: Row) => {
-      if (!hasLgtm(row)) return row.state
+      const wait = waitOnCoder(row, waiting)
+      if (wait?.verdict !== 'lgtm') return row.state
 
-      return `lgtm ${clockTime(waiting[row.pr].saidAt)}`
+      return `lgtm ${clockTime(wait.saidAt)}`
     }
 
     const rowTop = (row: Row) => {
@@ -563,9 +595,12 @@ export const register: Register = on => {
                 {row.links.length > 0 && links(row.links)}
               </Box>
             ))}
-            {section.inFlight.map(work => (
+            {section.inFlight.toSorted(lookingAtWorkFirst).map(work => (
               <Box flexDirection="column">
-                <Text>{work.what}</Text>
+                <Box gap={1}>
+                  {isMarkedWork(work) && movedMark}
+                  <Text>{work.what}</Text>
+                </Box>
                 <Text dimColor>{work.now}</Text>
                 {work.next && <Text dimColor>Next: {work.next}</Text>}
                 {work.links && work.links.length > 0 && links(work.links)}
