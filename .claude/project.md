@@ -37,6 +37,15 @@ Requests and feedback arrive by cross-session message from the `-chat`
 sessions of his other repos, such as `p3r-companion-chat`. This repo's chat
 session briefs them to Coder.
 
+This repo's chat session, `pr-board-chat`, also takes tooling requests from
+`p3r-companion-chat`, and only from that session. Those are fixes to Justin's
+own tooling outside this repo, such as his status line or his dotfiles hooks.
+Chat's own background agents do them. In his words: "and yes, you can do
+tooling reqeusts from specifically the p3r chat".
+
+A change to his `~/.claude/settings.json` still needs his own word in chat's
+tab.
+
 ## After a merge
 
 Every change to what the mod ships raises the version in
