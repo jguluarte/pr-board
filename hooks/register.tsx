@@ -41,7 +41,7 @@ const lookingAt = atom(
 const waitingOnCoder = atom(
   { plugin: 'pr-board', key: 'waitingOnCoder' } as const,
   {} as WaitingOnCoder,
-  { shape: 'waitingOnCoder-1' },
+  { shape: 'waitingOnCoder-2' },
 )
 
 const sectionOrder = atom(
@@ -130,9 +130,12 @@ const inputSchema = {
               'Draw an lgtm button; set it on rows waiting on the ' +
               "user's review. Pressing it sends \"lgtm <pr>\" as the user, " +
               'e.g. "lgtm #250": their review is posted on that PR, so ' +
-              'read it now. The row then draws last in its section. Leave ' +
-              'its state text unchanged until Coder has responded: a ' +
-              'changed state is what brings the row back.',
+              'read it now. The pane then moves the row under ' +
+              `"${IN_FLIGHT_HEADING}" itself, without its buttons, showing ` +
+              'when they said lgtm in place of its state: do not move it. ' +
+              'Leave its state text unchanged until Coder has responded, ' +
+              "and change it once the PR is the user's again: a changed " +
+              'state is what brings the row back.',
           },
           canSayNeedsCoder: {
             type: 'boolean',
@@ -174,8 +177,9 @@ const inputSchema = {
       description:
         'Section headings in the order to draw them; sections it leaves out ' +
         'follow in first-seen order, and a heading with nothing under it ' +
-        "draws nothing. The work in flight from the orchestrator's file " +
-        `draws under "${IN_FLIGHT_HEADING}": name that heading to place it.`,
+        "draws nothing. The work in flight from the orchestrator's file and " +
+        `the rows lgtm was pressed on draw under "${IN_FLIGHT_HEADING}": ` +
+        'name that heading to place them.',
     },
   },
   required: ['rows'],
@@ -184,23 +188,9 @@ const inputSchema = {
 const isInFlight = (row: Row, inFlight: Work[]) =>
   inFlight.some(work => work.links?.some(link => link.label === row.pr))
 
-const sectionsOf = (rows: Row[], headingOrder: string[], inFlight: Work[]) => {
-  const rowHeadings = rows.map(row => row.section)
-  const headings = new Set([...headingOrder, ...rowHeadings])
-  if (inFlight.length > 0) headings.add(IN_FLIGHT_HEADING)
-
-  return [...headings]
-    .map(heading => ({
-      heading,
-      members: rows.filter(row =>
-        row.section === heading && !isInFlight(row, inFlight)),
-      inFlight: heading === IN_FLIGHT_HEADING ? inFlight : [],
-    }))
-    .filter(section => section.members.length + section.inFlight.length > 0)
-}
-
 const headingColor = (heading: string, members: Row[]) => {
-  const memberColor = members.find(row => row.color)?.color
+  const sentUnder = members.filter(row => row.section === heading)
+  const memberColor = sentUnder.find(row => row.color)?.color
   if (heading !== IN_FLIGHT_HEADING) return memberColor
 
   return memberColor ?? IN_FLIGHT_HEADING_COLOR
@@ -337,6 +327,10 @@ export const register: Register = on => {
     const isWaiting = (row: Row) => isWaitingOnCoder(row, waiting)
     const hasVerdict = (row: Row, verdict: Verdict) =>
       isWaiting(row) && waiting[row.pr].verdict === verdict
+    const hasLgtm = (row: Row) => hasVerdict(row, 'lgtm')
+    const hasNeedsCoder = (row: Row) => hasVerdict(row, 'needs coder')
+    const headingOf = (row: Row) =>
+      hasLgtm(row) ? IN_FLIGHT_HEADING : row.section
 
     const { reviewOrder, inFlight, writtenAt } = await read($, orchestratorFile)
     const reviewPosition = (row: Row) => {
@@ -347,38 +341,50 @@ export const register: Register = on => {
 
     const lookingAtFirst = (a: Row, b: Row) =>
       Number(isMarked(b)) - Number(isMarked(a))
-    const waitingOnCoderLast = (a: Row, b: Row) =>
-      Number(isWaiting(a)) - Number(isWaiting(b))
+    const needsCoderLast = (a: Row, b: Row) =>
+      Number(hasNeedsCoder(a)) - Number(hasNeedsCoder(b))
     const tickedLast = (a: Row, b: Row) =>
       Number(isTicked(a)) - Number(isTicked(b))
     const doneLast = (a: Row, b: Row) =>
-      waitingOnCoderLast(a, b) || tickedLast(a, b)
+      needsCoderLast(a, b) || tickedLast(a, b)
     const inReviewOrder = (a: Row, b: Row) =>
       reviewPosition(a) - reviewPosition(b)
     const inOrder = (members: Row[]) =>
       members.toSorted((a, b) =>
         lookingAtFirst(a, b) || doneLast(a, b) || inReviewOrder(a, b))
 
+    const rowHeadings = rows.map(row => row.section)
+    const headings = [...headingOrder, ...rowHeadings, IN_FLIGHT_HEADING]
+    const sections = [...new Set(headings)]
+      .map(heading => ({
+        heading,
+        members: rows.filter(row =>
+          headingOf(row) === heading && !isInFlight(row, inFlight)),
+        inFlight: heading === IN_FLIGHT_HEADING ? inFlight : [],
+      }))
+      .filter(section => section.members.length + section.inFlight.length > 0)
+
     // A press waits on what its handler returns, and a submit settles only
     // once the session is idle and its turn starts: neither press awaits it.
     const askForRefresh = () => {
-      $.prompt.submit({
+      void $.prompt.submit({
         text: 'refresh',
         asUser: true,
         consent: 'Pressed refresh on the PR board',
-      }).catch(error => $.ui.log(`pr-board: refresh not sent: ${error}`))
+      })
     }
 
     const say = (verdict: Verdict, row: Row) => async () => {
+      const saidAt = Date.now()
       await stopLookingAt(row.pr)
       await update($, waitingOnCoder, current =>
-        ({ ...current, [row.pr]: { verdict, state: row.state } }))
+        ({ ...current, [row.pr]: { verdict, state: row.state, saidAt } }))
 
-      $.prompt.submit({
+      void $.prompt.submit({
         text: `${verdict} ${row.pr}`,
         asUser: true,
         consent: `Pressed ${verdict} for ${row.pr} on the PR board`,
-      }).catch(error => $.ui.log(`pr-board: ${verdict} not sent: ${error}`))
+      })
     }
 
     const footer = (
@@ -442,14 +448,15 @@ export const register: Register = on => {
       />
     )
 
-    const lookingAtBox = (row: Row) => row.canMarkLookingAt && (
-      <Button
-        key={`looking-at-${row.pr}`}
-        plain
-        label={isMarked(row) ? '(*)' : '( )'}
-        onPress={toggleLookingAt(row.pr)}
-      />
-    )
+    const lookingAtBox = (row: Row) =>
+      row.canMarkLookingAt && !hasLgtm(row) && (
+        <Button
+          key={`looking-at-${row.pr}`}
+          plain
+          label={isMarked(row) ? '(*)' : '( )'}
+          onPress={toggleLookingAt(row.pr)}
+        />
+      )
 
     const title = (row: Row) => <Text bold>{row.what}</Text>
 
@@ -479,8 +486,14 @@ export const register: Register = on => {
       </Box>
     )
 
+    const stateLine = (row: Row) => {
+      if (!hasLgtm(row)) return row.state
+
+      return `lgtm ${clockTime(waiting[row.pr].saidAt)}`
+    }
+
     const rowTop = (row: Row) => {
-      if (!canSayVerdict(row)) {
+      if (hasLgtm(row) || !canSayVerdict(row)) {
         return (
           <Box gap={1}>
             {tickBox(row)}
@@ -529,7 +542,7 @@ export const register: Register = on => {
           </Box>
         )}
 
-        {sectionsOf(rows, headingOrder, inFlight).map(section => (
+        {sections.map(section => (
           <Box flexDirection="column" gap={1}>
             <Box gap={1}>
               <Text
@@ -546,7 +559,7 @@ export const register: Register = on => {
             {inOrder(section.members).map(row => (
               <Box flexDirection="column">
                 {rowTop(row)}
-                <Text dimColor>{row.state}</Text>
+                <Text dimColor>{stateLine(row)}</Text>
                 {row.links.length > 0 && links(row.links)}
               </Box>
             ))}

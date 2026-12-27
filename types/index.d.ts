@@ -24,7 +24,11 @@ export type Report = Pick<Board, 'rows'> & Partial<Board> & {
 
 export type Verdict = 'lgtm' | 'needs coder'
 
-export type WaitingOnCoder = Record<string, { verdict: Verdict; state: string }>
+export type WaitingOnCoder = Record<string, {
+  verdict: Verdict
+  state: string
+  saidAt: number
+}>
 
 export type Work = { what: string; now: string; next?: string; links?: Link[] }
 

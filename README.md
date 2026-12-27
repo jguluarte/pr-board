@@ -10,7 +10,8 @@ The pull requests are grouped under headings, such as "Ready for you" or
 headings in the order to draw them, as the `sectionOrder` input of `set`;
 any heading it leaves out follows in the order Claude first used it. Naming
 "🚧 In progress" there places the work in flight from the orchestrator's
-file. A heading with nothing under it isn't drawn.
+file and the rows you pressed `lgtm` on. A heading with nothing under it
+isn't drawn.
 
 Under a heading, each pull request has:
 
@@ -39,11 +40,19 @@ and are waiting for an answer: it sends "needs coder" and the number, such
 as "needs coder #252".
 
 Either press means you're done with that pull request until Coder comes
-back. The button you pressed then reads `✓ lgtm` or `✓ needs coder`, the
-row's mark clears, and the row is drawn last under its heading, below
-ticked rows, out of your way. It comes back to its place, without the ✓,
-when Claude sends it with a different state, which Claude does once Coder has
-responded.
+back, and the row's mark clears.
+
+After `lgtm`, Coder has the pull request: its row moves under
+"🚧 In progress", one line with its number and what it is, without the round
+box or the buttons. In place of its state it shows, dimmed, "lgtm" and the
+time you pressed it, such as "lgtm 14:05". Its links stay.
+
+After `needs coder`, the button reads `✓ needs coder`, and the row is drawn
+last under its heading, below ticked rows, out of your way.
+
+Either way, the row comes back to its place under its own heading, as Claude
+sent it, when Claude sends it with a different state, which Claude does once
+Coder has responded.
 
 The checkbox and the round box sit before the number, the checkbox first.
 On a row with a button, the first line holds them and the number at the
@@ -78,10 +87,11 @@ there; the mod draws whatever Claude sends, longer text included.
 The mod gives Claude a tool, `set`, which replaces the pull requests, the
 notes and the order of headings in the pane. Its `sectionOrder` input lists
 the headings in the order to draw them, and naming "🚧 In progress" in it
-places the work in flight. Claude calls `set` whenever the state of a pull
-request changes, so the pane holds what Claude last reported. The mod does
-not read GitHub itself. The tool's reply tells Claude which pull request
-you're looking at, while its row is still on the board.
+places the work in flight and the rows you pressed `lgtm` on. Claude calls
+`set` whenever the state of a pull request changes, so the pane holds what
+Claude last reported. The mod does not read GitHub itself. The tool's reply
+tells Claude which pull request you're looking at, while its row is still on
+the board.
 
 The pane opens when a session whose name ends in `-chat` starts, such as
 `claude -n pr-board-chat`. `/pr-board` opens it in any session, and again
@@ -126,7 +136,7 @@ project folder.
 exactly as `set` names it in a row's `pr`. Under every heading, the rows it
 lists are drawn in its order, and the rows it doesn't list follow in the
 order Claude sent them. The row you're looking at still comes first, and
-ticked rows and rows waiting on Coder still come last.
+ticked rows and rows waiting on Coder after `needs coder` still come last.
 
 `inFlight` holds one entry per piece of work, however many agents are on
 it:
@@ -159,19 +169,18 @@ changes. The pane redraws with what it read.
 The work in flight is drawn under the heading "🚧 In progress". The heading
 sits where `sectionOrder` puts it, or else where Claude first used it, or
 else after the headings Claude sent. When Claude's pull requests are under
-that heading too, they come first and the work in flight follows. Beside the
-heading, dimmed, is the time the file was last written, so a list from an
-orchestrator that has gone quiet shows its age. Each entry shows what it is,
-then what it is doing now, dimmed, on the line below, then "Next:" and what
-comes next when there is one, then its links. With no entries and no pull
-requests under it, there is no heading.
+that heading too, or you've said lgtm on one, they come first and the work in
+flight follows. Beside the heading, dimmed, is the time the file was last
+written, so a list from an orchestrator that has gone quiet shows its age.
+Each entry shows what it is, then what it is doing now, dimmed, on the line
+below, then "Next:" and what comes next when there is one, then its links.
+With no entries and no pull requests under it, there is no heading.
 
 An entry with a link whose label names a row's pull request, exactly as
 `set` names it in `pr`, such as `#252`, moves that pull request under the
-work in flight. While the entry is in the file, the row isn't drawn under its
-own heading: the entry stands for it, and its `now` says who has it and what
-they're doing. Once the orchestrator takes the entry out, the row is drawn
-under its heading again, as Claude last sent it.
+work in flight. While the entry is in the file, the row isn't drawn: the
+entry stands for it, and its `now` says who has it and what they're doing.
+Once the orchestrator takes the entry out, the row is drawn again.
 
 With no file, the pane shows only what Claude sent. A file that doesn't
 parse, such as one caught halfway through a write, leaves the pane with what
