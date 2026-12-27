@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { ElementTable, EngineInterface, Register } from 'claude-code'
 
 import type {
   Row,
@@ -12,9 +12,8 @@ import type {
   OrchestratorFile,
 } from '../types'
 
-const PANE = 'pr-board'
-const TITLE = 'PRs'
-const SET = 'mcp__pr-board__set'
+const BOARD = { id: 'pr-board', title: 'PRs' }
+const TOOL = { SET: 'mcp__pr-board__set' } as const
 const STORY_PINK = '#F4C2C2'
 const TERMINAL_GREEN = '#33FF66'
 const IN_FLIGHT_HEADING = '🚧 In progress'
@@ -243,6 +242,40 @@ const canSayVerdict = (row: Row) =>
 
 const clockTime = (ms: number) => new Date(ms).toTimeString().slice(0, 5)
 
+const linkText = (link: Link, { Text }: ElementTable) => {
+  if (link.label === 'story' || link.url.includes('/?path=/story/')) {
+    return (
+      <Text italic color={STORY_PINK}>
+        {link.label}
+      </Text>
+    )
+  }
+
+  if (/commits?$/.test(link.label)) {
+    return (
+      <Text mono color={TERMINAL_GREEN}>
+        {link.label}
+      </Text>
+    )
+  }
+
+  return <Text>{link.label}</Text>
+}
+
+const links = (list: Link[], elements: ElementTable) => {
+  const { Box, Link } = elements
+
+  return (
+    <Box gap={1} flexWrap="wrap">
+      {list.map(link => (
+        <Box flexShrink={0}>
+          <Link href={link.url}>{linkText(link, elements)}</Link>
+        </Box>
+      ))}
+    </Box>
+  )
+}
+
 const orchestratorFilePath = async ($: EngineInterface) => {
   const { transcriptPath } = await $.session.info()
   const lastSlash = transcriptPath.lastIndexOf('/')
@@ -293,19 +326,19 @@ export const register: Register = on => {
     const sessionBegins = e.source !== 'clear' && e.source !== 'compact'
 
     if (sessionBegins && e.session_title?.endsWith('-chat')) {
-      void $.ui.open({ id: PANE, title: TITLE })
+      void $.ui.open(BOARD)
     }
 
     return next(e)
   })
 
   on('command.run', { command: 'pr-board' }, async $ => {
-    await $.ui.open({ id: PANE, title: TITLE })
+    await $.ui.open(BOARD)
 
     return { text: 'PR board opened.' }
   })
 
-  on('tool.run', { tool: SET }, async ($, e) => {
+  on('tool.run', { tool: TOOL.SET }, async ($, e) => {
     const report = e as unknown as Report
     const { rows, notes = [] } = report
     const updatedAt = clockTime(Date.now())
@@ -335,14 +368,15 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
-    if (e.props.tool !== SET) return next(e)
+    if (e.props.tool !== TOOL.SET) return next(e)
     const { Text } = $.ui.resolve(e)
 
     return <Text dimColor>PR board updated</Text>
   })
 
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Link, Button } = $.ui.resolve(e)
+  on('ui.render', { component: 'Pane', requestId: BOARD.id }, async ($, e) => {
+    const elements = $.ui.resolve(e)
+    const { Box, Text, Link, Button } = elements
 
     const { rows, notes, updatedAt } = await read($, board)
     const headingOrder = await read($, sectionOrder)
@@ -451,36 +485,6 @@ export const register: Register = on => {
       )
     }
 
-    const linkText = (link: Link) => {
-      if (link.label === 'story' || link.url.includes('/?path=/story/')) {
-        return (
-          <Text italic color={STORY_PINK}>
-            {link.label}
-          </Text>
-        )
-      }
-
-      if (/commits?$/.test(link.label)) {
-        return (
-          <Text mono color={TERMINAL_GREEN}>
-            {link.label}
-          </Text>
-        )
-      }
-
-      return <Text>{link.label}</Text>
-    }
-
-    const links = (list: Link[]) => (
-      <Box gap={1} flexWrap="wrap">
-        {list.map(link => (
-          <Box flexShrink={0}>
-            <Link href={link.url}>{linkText(link)}</Link>
-          </Box>
-        ))}
-      </Box>
-    )
-
     const prName = (row: Row) => {
       if (!row.url) return <Text>{row.pr}</Text>
 
@@ -586,7 +590,7 @@ export const register: Register = on => {
       <Box flexDirection="column">
         {rowTop(row)}
         <Text dimColor>{stateLine(row)}</Text>
-        {row.links.length > 0 && links(row.links)}
+        {row.links.length > 0 && links(row.links, elements)}
       </Box>
     )
 
@@ -619,7 +623,7 @@ export const register: Register = on => {
                     {note.text}
                   </Text>
                 </Box>
-                {note.links.length > 0 && links(note.links)}
+                {note.links.length > 0 && links(note.links, elements)}
               </Box>
             ))}
           </Box>
@@ -650,7 +654,9 @@ export const register: Register = on => {
                 </Box>
                 <Text dimColor>{work.now}</Text>
                 {work.next && <Text dimColor>Next: {work.next}</Text>}
-                {work.links && work.links.length > 0 && links(work.links)}
+                {work.links && work.links.length > 0 && (
+                  links(work.links, elements)
+                )}
               </Box>
             ))}
           </Box>
