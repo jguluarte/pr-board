@@ -39,6 +39,17 @@ export type OrchestratorFile = {
   writtenAt: number
 }
 
+export type Status = 'next' | 'queued' | 'waiting on you' | 'waiting'
+
+export type Todo = {
+  what: string
+  status: Status
+  waitingOn?: string
+  links?: Link[]
+}
+
+export type TodoList = { todos: Todo[]; updatedAt: string }
+
 declare module 'claude-code' {
   interface PluginState {
     'pr-board': {
@@ -49,6 +60,7 @@ declare module 'claude-code' {
       waitingOnCoder: Shaped<WaitingOnCoder>
       sectionOrder: Shaped<string[]>
       orchestratorFile: Shaped<OrchestratorFile>
+      todoList: Shaped<TodoList>
     }
   }
 }

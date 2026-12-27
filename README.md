@@ -113,6 +113,52 @@ The pane opens when a session whose name ends in `-chat` starts, such as
 `claude -n pr-board-chat`. `/pr-board` opens it in any session, and again
 after it has been closed.
 
+## The Todos tab
+
+A second pane, titled "Todos", lists the work ahead in the order it can or
+should be done. While both panes are open, each is a tab. Claude calls
+`todos` whenever the work ahead or its order changes.
+
+Each piece of work shows its place in the order and what it is, its status
+on the line below, then any links, with a blank line between them:
+
+```text
+1. Split the settings page
+next
+#262
+
+2. Rename the config keys
+waiting on you: the naming question
+```
+
+The work that is `next` is in bold. A `waiting on you` status is drawn in
+the warning colour; the other statuses are dimmed. The last line says when
+the list was last updated. With an empty list, the pane says "No todos."
+
+### How it gets filled
+
+The mod gives Claude a second tool, `todos`, which replaces the whole list.
+Each piece of work in it has:
+
+| Field       | Holds                                                      |
+| ----------- | ---------------------------------------------------------- |
+| `what`      | The work, in a few words. Required.                        |
+| `status`    | `next`, `queued`, `waiting on you` or `waiting`. Required. |
+| `waitingOn` | What it waits on, drawn after the status. Optional.        |
+| `links`     | Its links, `{ "label", "url" }` each. Optional.            |
+
+The pane opens when Claude calls `todos` with work on the list; on a
+terminal narrower than 144 columns, `/pr-board` shows it. `/pr-board` opens
+it with the PR board whenever the list has work.
+
+### What fits
+
+| Field       | Fits                                                       |
+| ----------- | ---------------------------------------------------------- |
+| `what`      | 36 characters, on one line with its place                  |
+| `waitingOn` | 24 characters, on one line with `waiting on you: `         |
+| `links`     | Labels that fit one line together, about 36 characters     |
+
 ## The orchestrator's file
 
 A repo can run an orchestrator beside the chat session: a session that

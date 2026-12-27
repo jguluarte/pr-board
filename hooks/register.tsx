@@ -4,16 +4,23 @@ import type { ElementTable, EngineInterface, Register } from 'claude-code'
 import type {
   Row,
   Link,
+  Todo,
   Work,
   Board,
   Report,
+  Status,
   Verdict,
+  TodoList,
   WaitingOnCoder,
   OrchestratorFile,
 } from '../types'
 
 const BOARD = { id: 'pr-board', title: 'PRs' }
-const TOOL = { SET: 'mcp__pr-board__set' } as const
+const TODOS = { id: 'pr-board-todos', title: 'Todos' }
+const TOOL = {
+  SET: 'mcp__pr-board__set',
+  TODOS: 'mcp__pr-board__todos',
+} as const
 const STORY_PINK = '#F4C2C2'
 const TERMINAL_GREEN = '#33FF66'
 const IN_FLIGHT_HEADING = '🚧 In progress'
@@ -65,6 +72,12 @@ const orchestratorFile = atom(
   { plugin: 'pr-board', key: 'orchestratorFile' } as const,
   unwritten,
   { shape: 'orchestratorFile-1' },
+)
+
+const todoList = atom(
+  { plugin: 'pr-board', key: 'todoList' } as const,
+  { todos: [], updatedAt: '' } as TodoList,
+  { shape: 'todoList-1' },
 )
 
 const linkSchema = {
@@ -210,6 +223,52 @@ const inputSchema = {
   required: ['rows'],
 }
 
+const statuses: Status[] = ['next', 'queued', 'waiting on you', 'waiting']
+
+const todosSchema = {
+  type: 'object',
+  properties: {
+    todos: {
+      type: 'array',
+      description:
+        'The work ahead, in the order it can or should be done; the pane ' +
+        'numbers it in this order',
+      items: {
+        type: 'object',
+        properties: {
+          what: {
+            type: 'string',
+            description:
+              'The work, in a few words. Up to 36 characters, one line',
+          },
+          status: {
+            type: 'string',
+            enum: statuses,
+            description:
+              'next: the work to do now, drawn bold; queued: work after ' +
+              'it; waiting on you: held until the user acts, drawn in the ' +
+              'warning colour; waiting: held by something else',
+          },
+          waitingOn: {
+            type: 'string',
+            description:
+              'What it waits on, in a few words, e.g. "#262 to merge"; ' +
+              'drawn after the status. Up to 24 characters',
+          },
+          links: {
+            type: 'array',
+            description:
+              'Labels that fit on one line together, about 36 characters',
+            items: linkSchema,
+          },
+        },
+        required: ['what', 'status'],
+      },
+    },
+  },
+  required: ['todos'],
+}
+
 const isWorkOn = (work: Work, pr: string | null) =>
   Boolean(work.links?.some(link => link.label === pr))
 
@@ -316,6 +375,14 @@ export const register: Register = on => {
       inputSchema,
       isDeferred: false,
     })
+    await $.tool.register({
+      name: 'todos',
+      description:
+        'Replace the Todos pane beside the chat with the work ahead, in ' +
+        'the order it can or should be done. Call it whenever that changes.',
+      inputSchema: todosSchema,
+      isDeferred: false,
+    })
     await $.command.register({ name: 'pr-board', description: 'Show the PR board pane' })
     followOrchestratorFile($)
 
@@ -334,6 +401,9 @@ export const register: Register = on => {
 
   on('command.run', { command: 'pr-board' }, async $ => {
     await $.ui.open(BOARD)
+
+    const { todos } = await read($, todoList)
+    if (todos.length > 0) await $.ui.open(TODOS)
 
     return { text: 'PR board opened.' }
   })
@@ -367,11 +437,27 @@ export const register: Register = on => {
     return { result: updatedLine + lookingAtLine + seenLine }
   })
 
+  on('tool.run', { tool: TOOL.TODOS }, async ($, e) => {
+    const { todos } = e as unknown as Pick<TodoList, 'todos'>
+    const updatedAt = clockTime(Date.now())
+    await update($, todoList, () => ({ todos, updatedAt }))
+    if (todos.length > 0) void $.ui.open(TODOS)
+
+    return { result: `Todos updated at ${updatedAt}.` }
+  })
+
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
     if (e.props.tool !== TOOL.SET) return next(e)
     const { Text } = $.ui.resolve(e)
 
     return <Text dimColor>PR board updated</Text>
+  })
+
+  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
+    if (e.props.tool !== TOOL.TODOS) return next(e)
+    const { Text } = $.ui.resolve(e)
+
+    return <Text dimColor>Todos updated</Text>
   })
 
   on('ui.render', { component: 'Pane', requestId: BOARD.id }, async ($, e) => {
@@ -659,6 +745,52 @@ export const register: Register = on => {
                 )}
               </Box>
             ))}
+          </Box>
+        ))}
+
+        <Box flexGrow={1} />
+        {footer}
+      </Box>
+    )
+  })
+
+  on('ui.render', { component: 'Pane', requestId: TODOS.id }, async ($, e) => {
+    const elements = $.ui.resolve(e)
+    const { Box, Text } = elements
+
+    const { todos, updatedAt } = await read($, todoList)
+
+    const footer = <Text dimColor>Updated {updatedAt || 'never'}</Text>
+
+    if (todos.length === 0) {
+      return (
+        <Box flexDirection="column" flexGrow={1} justifyContent="space-between">
+          <Text dimColor>No todos.</Text>
+          {footer}
+        </Box>
+      )
+    }
+
+    const statusLine = ({ status, waitingOn }: Todo) => {
+      const text = waitingOn ? `${status}: ${waitingOn}` : status
+      if (status === 'waiting on you') {
+        return <Text color="warning">{text}</Text>
+      }
+
+      return <Text dimColor>{text}</Text>
+    }
+
+    return (
+      <Box flexDirection="column" flexGrow={1} gap={1}>
+        {todos.map((todo, index) => (
+          <Box flexDirection="column">
+            <Text bold={todo.status === 'next'}>
+              {index + 1}. {todo.what}
+            </Text>
+            {statusLine(todo)}
+            {todo.links && todo.links.length > 0 && (
+              links(todo.links, elements)
+            )}
           </Box>
         ))}
 
