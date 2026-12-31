@@ -2,6 +2,7 @@ export type Link = { label: string; url: string }
 
 export type Row = {
   section: string
+  subsection?: string
   color?: string
   pr: string
   url?: string

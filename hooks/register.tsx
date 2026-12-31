@@ -103,6 +103,14 @@ const inputSchema = {
               '"Needs your word", "In work"; sections show in sectionOrder, ' +
               'then in first-seen order. Up to 26 characters',
           },
+          subsection: {
+            type: 'string',
+            description:
+              'A quieter heading it sits under within its section, e.g. ' +
+              '"Search" and "Registering" under "Designs". Rows without one ' +
+              'draw first, then each subsection in first-seen order. Up to ' +
+              '30 characters',
+          },
           color: {
             type: 'string',
             description: "The section heading's colour: a theme key such as suggestion, warning, claude, success, or a hex colour",
@@ -140,7 +148,8 @@ const inputSchema = {
             description:
               'Draw a round box the user ticks to mark the one PR ' +
               'they are looking at now; set it on rows waiting on them. ' +
-              'The marked row is drawn first in its section. ' +
+              'The marked row is drawn first in its section, or in its ' +
+              'subsection when it has one. ' +
               'If a later set sends its row without this, the mark follows ' +
               'the PR there, drawn bold and red. While the marked PR is in ' +
               'the rows just set, the reply names it, e.g. ' +
@@ -508,6 +517,13 @@ export const register: Register = on => {
       return wait ? headingFor[wait.verdict] : row.section
     }
 
+    const subheadingOf = (row: Row) => {
+      const isSentAsWaiting = row.section === WAITING_ON_CODER_HEADING
+      const isDrawnFlat = hasVerdict(row) || isSentAsWaiting
+
+      return isDrawnFlat ? undefined : row.subsection
+    }
+
     const { reviewOrder, inFlight, writtenAt } = await read($, orchestratorFile)
     const reviewPosition = (row: Row) => {
       const position = reviewOrder.indexOf(row.pr)
@@ -536,6 +552,18 @@ export const register: Register = on => {
       const below = headings.indexOf(first.section) + 1
 
       return headings.toSpliced(below, 0, WAITING_ON_CODER_HEADING)
+    }
+
+    const subsectionsOf = (heading: string, members: Row[]) => {
+      const sentUnder = rows.filter(row => row.section === heading)
+      const subheadings = sentUnder.flatMap(row => row.subsection || [])
+
+      return [...new Set(subheadings)]
+        .map(subheading => ({
+          subheading,
+          members: members.filter(row => subheadingOf(row) === subheading),
+        }))
+        .filter(subsection => subsection.members.length > 0)
     }
 
     const rowHeadings = rows.map(row => row.section)
@@ -703,7 +731,19 @@ export const register: Register = on => {
 
     const shortRows = (members: Row[]) => (
       <Box flexDirection="column">
-        {members.map(shortRow)}
+        {inOrder(members).map(shortRow)}
+      </Box>
+    )
+
+    const fullRows = (members: Row[]) =>
+      inOrder(members).map(row => fullRow(row))
+
+    const subsectionRows = (subheading: string, members: Row[]) => (
+      <Box flexDirection="column">
+        <Text dimColor>── {subheading}</Text>
+        <Box flexDirection="column" gap={1}>
+          {fullRows(members)}
+        </Box>
       </Box>
     )
 
@@ -745,8 +785,8 @@ export const register: Register = on => {
               )}
             </Box>
             {section.heading === WAITING_ON_CODER_HEADING
-              ? shortRows(inOrder(section.members))
-              : inOrder(section.members).map(row => fullRow(row))}
+              ? shortRows(section.members)
+              : fullRows(section.members.filter(row => !subheadingOf(row)))}
             {section.inFlight.toSorted(lookingAtWorkFirst).map(work => (
               <Box flexDirection="column">
                 <Box gap={1}>
@@ -760,6 +800,9 @@ export const register: Register = on => {
                 )}
               </Box>
             ))}
+            {subsectionsOf(section.heading, section.members)
+              .map(({ subheading, members }) =>
+                subsectionRows(subheading, members))}
           </Box>
         ))}
 

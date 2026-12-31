@@ -14,7 +14,32 @@ file and the rows you pressed `lgtm` on, and naming "💬 Waiting on Coder"
 places the rows you pressed `needs coder` on. A heading with nothing under
 it isn't drawn.
 
-Under a heading, each pull request has:
+A heading can hold sub-sections, such as "Search" and "Registering" under
+"Designs". Each has a sub-heading of its own, dimmed, on the line right above
+its first pull request:
+
+```text
+🎨 Designs
+
+#301 Colour tokens
+ready
+
+── Search
+#310 Filter chips
+one row of chips above the list
+
+#311 Command palette
+search from any page
+
+── Registering
+#320 One long form
+everything on a single page
+```
+
+The pull requests in no sub-section come first, then the sub-sections in the
+order Claude first used them.
+
+Under a heading or a sub-heading, each pull request has:
 
 - its number, or a name for work with no pull request yet
 - what it is, in a few words, in bold
@@ -27,15 +52,16 @@ A row can carry a checkbox you tick for your own tracking. A link labelled
 A row can also carry a round box, `( )`, to mark the pull request you're
 looking at now; a marked box reads `(*)`. One pull request is marked at a
 time: ticking another row's box moves the mark there, and ticking the marked
-row again clears it. The marked row is drawn first under its heading.
+row again clears it. The marked row is drawn first under its heading, or
+under its sub-heading when it has one.
 
 The mark stays with the pull request when its row no longer offers the round
 box: when Claude sends its row under another heading without the round box,
 or when work in flight stands for it. There the mark is a bold red `(*)`,
 before the pull request's number or before what the work is, so after a while
 away you can see what you were reviewing and that it moved. The row is drawn
-first under its heading, and the work first among the work in flight. Pressing
-the red `(*)` clears the mark.
+first there too, and the work first among the work in flight. Pressing the red
+`(*)` clears the mark.
 
 A row can stand for a topic to talk through with Claude, such as `eslint`,
 in place of a pull request. Ticking its round box sends "discuss" and its
@@ -69,9 +95,10 @@ row is one line, dimmed and italic: its number and what you're waiting for,
 in a few words, which Claude sends once it knows what you asked. Until then
 the line shows what the pull request is.
 
-Either way, the row comes back to its place under its own heading, as Claude
-sent it, when Claude sends it with a different state, which Claude does once
-Coder has responded.
+Either way, the row is in no sub-section while it's there. It comes back to
+its place under its own heading and sub-heading, as Claude sent it, when
+Claude sends it with a different state, which Claude does once Coder has
+responded.
 
 The checkbox and the round box sit before the number, the checkbox first.
 On a row with a button, the first line holds them and the number at the
@@ -101,6 +128,7 @@ there; the mod draws whatever Claude sends, longer text included.
 | `links`           | Labels that fit one line together, about 36 characters |
 | A note's `text`   | 110 characters, three lines                            |
 | A heading         | 26 characters                                          |
+| `subsection`      | 30 characters, one line                                |
 
 ## How it gets filled
 
@@ -109,6 +137,7 @@ notes and the order of headings in the pane. Its `sectionOrder` input lists
 the headings in the order to draw them, and naming "🚧 In progress" in it
 places the work in flight and the rows you pressed `lgtm` on; naming
 "💬 Waiting on Coder" places the rows you pressed `needs coder` on. A row's
+`subsection` input names its sub-section within its section, its
 `waitingFor` input is what you're waiting on Coder for, and its
 `isDiscussion` input makes it a topic to talk through. Claude calls
 `set` whenever the state of a pull request changes, so the pane holds what
@@ -202,10 +231,10 @@ project folder.
 ```
 
 `reviewOrder` lists pull requests in the order to review them, each named
-exactly as `set` names it in a row's `pr`. Under every heading, the rows it
-lists are drawn in its order, and the rows it doesn't list follow in the
-order Claude sent them. The row you're looking at still comes first, and
-ticked rows still come last.
+exactly as `set` names it in a row's `pr`. Under every heading and
+sub-heading, the rows it lists are drawn in its order, and the rows it
+doesn't list follow in the order Claude sent them. The row you're looking at
+still comes first, and ticked rows still come last.
 
 `inFlight` holds one entry per piece of work, however many agents are on
 it:
@@ -239,11 +268,12 @@ The work in flight is drawn under the heading "🚧 In progress". The heading
 sits where `sectionOrder` puts it, or else where Claude first used it, or
 else after the headings Claude sent. When Claude's pull requests are under
 that heading too, or you've said lgtm on one, they come first and the work in
-flight follows. Beside the heading, dimmed, is the time the file was last
-written, so a list from an orchestrator that has gone quiet shows its age.
-Each entry shows what it is, then what it is doing now, dimmed, on the line
-below, then "Next:" and what comes next when there is one, then its links.
-With no entries and no pull requests under it, there is no heading.
+flight follows, before any sub-sections. Beside the heading, dimmed, is the
+time the file was last written, so a list from an orchestrator that has gone
+quiet shows its age. Each entry shows what it is, then what it is doing now,
+dimmed, on the line below, then "Next:" and what comes next when there is
+one, then its links. With no entries and no pull requests under it, there is
+no heading.
 
 An entry with a link whose label names a row's pull request, exactly as
 `set` names it in `pr`, such as `#252`, moves that pull request under the
