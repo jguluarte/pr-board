@@ -8,6 +8,7 @@ import type {
   Work,
   Board,
   Report,
+  Review,
   Status,
   Verdict,
   TodoList,
@@ -204,6 +205,29 @@ const inputSchema = {
               'changing it does not bring the row back; only a changed ' +
               'state does. Up to 30 characters',
           },
+          review: {
+            type: 'object',
+            description:
+              'A review running on the PR before the user reads it, on a ' +
+              'line of its own under the state: a spinner, the label and ' +
+              'the round, e.g. "agents ~ 1". Send round while a round is ' +
+              'running, from 1. Leave round out once the rounds are over, ' +
+              'which draws ✅ and the label. Leave review out when there ' +
+              'is no review to show',
+            properties: {
+              label: {
+                type: 'string',
+                description: 'What the review is called. Up to 16 characters',
+              },
+              round: {
+                type: 'integer',
+                description:
+                  'Send while a round is running, from 1. Leave it out once ' +
+                  'the rounds are over: draws ✅ and the label',
+              },
+            },
+            required: ['label'],
+          },
         },
         required: ['section', 'pr', 'what', 'state', 'links'],
       },
@@ -355,6 +379,13 @@ const links = (list: Link[], elements: ElementTable) => {
       ))}
     </Box>
   )
+}
+
+const reviewLine = (review: Review, { Text, Progress }: ElementTable) => {
+  const isOver = review.round === undefined
+  if (isOver) return <Text>✅ {review.label}</Text>
+
+  return <Progress label={`${review.label} ~ ${review.round}`} />
 }
 
 const orchestratorFilePath = async ($: EngineInterface) => {
@@ -725,6 +756,7 @@ export const register: Register = on => {
       <Box flexDirection="column">
         {rowTop(row)}
         <Text dimColor italic={hasMovedMark(row)}>{stateLine(row)}</Text>
+        {row.review && reviewLine(row.review, elements)}
         {row.links.length > 0 && links(row.links, elements)}
       </Box>
     )

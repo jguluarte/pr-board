@@ -1,5 +1,7 @@
 export type Link = { label: string; url: string }
 
+export type Review = { label: string; round?: number }
+
 export type Row = {
   section: string
   subsection?: string
@@ -15,6 +17,7 @@ export type Row = {
   canSayLgtm?: boolean
   canSayNeedsCoder?: boolean
   waitingFor?: string
+  review?: Review
 }
 
 export type Note = { id: string; pr?: string; url?: string; text: string; links: Link[] }

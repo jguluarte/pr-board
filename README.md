@@ -44,7 +44,17 @@ Under a heading or a sub-heading, each pull request has:
 - its number, or a name for work with no pull request yet
 - what it is, in a few words, in bold
 - its state, dimmed, on the line below
+- the review running on it, when there is one
 - any links, such as the pull request's page or a preview
+
+A review that runs in rounds before you read the pull request, such as one by
+a set of agents, shows a spinner, its name and the round it's on. Once the
+rounds are over, it shows a check mark and its name:
+
+```text
+✳ agents ~ 2
+✅ agents
+```
 
 A row can carry a checkbox you tick for your own tracking. A link labelled
 `story` is drawn pink and italic, and one ending in "commits" in green.
@@ -126,6 +136,7 @@ there; the mod draws whatever Claude sends, longer text included.
 | `what`            | 40 characters, one line                                |
 | `state`           | 80 characters, two lines                               |
 | `waitingFor`      | 30 characters, on one line with `pr`                   |
+| `review`          | A `label` of 16 characters                             |
 | `links`           | Labels that fit one line together, about 36 characters |
 | A note's `text`   | 110 characters, three lines                            |
 | A heading         | 26 characters                                          |
@@ -139,12 +150,13 @@ the headings in the order to draw them, and naming "🚧 In progress" in it
 places the work in flight and the rows you pressed `lgtm` on; naming
 "💬 Waiting on Coder" places the rows you pressed `needs coder` on. A row's
 `subsection` input names its sub-section within its section, its
-`waitingFor` input is what you're waiting on Coder for, and its
-`isDiscussion` input makes it a topic to talk through. Claude calls
-`set` whenever the state of a pull request changes, so the pane holds what
-Claude last reported. The mod does not read GitHub itself. The tool's reply
-tells Claude which pull request you're looking at, while its row is still on
-the board.
+`waitingFor` input is what you're waiting on Coder for, its `isDiscussion`
+input makes it a topic to talk through, and its `review` input is the review
+running on it: `{ "label", "round" }` while a round runs, and `{ "label" }`
+once the rounds are over. Claude calls `set` whenever the state of a pull
+request changes, so the pane holds what Claude last reported. The mod does not
+read GitHub itself. The tool's reply tells Claude which pull request you're
+looking at, while its row is still on the board.
 
 The pane opens when a session whose name ends in `-chat` starts, such as
 `claude -n pr-board-chat`. `/pr-board` opens it in any session, and again
