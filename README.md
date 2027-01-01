@@ -58,10 +58,11 @@ under its sub-heading when it has one.
 The mark stays with the pull request when its row no longer offers the round
 box: when Claude sends its row under another heading without the round box,
 or when work in flight stands for it. There the mark is a bold red `(*)`,
-before the pull request's number or before what the work is, so after a while
-away you can see what you were reviewing and that it moved. The row is drawn
-first there too, and the work first among the work in flight. Pressing the red
-`(*)` clears the mark.
+before the pull request's number or before what the work is, and the text of
+that row or that work is in italics, so after a while away you can see what
+you were reviewing and that it moved. The row is drawn first there too, and
+the work first among the work in flight. Pressing the red `(*)` clears the
+mark.
 
 A row can stand for a topic to talk through with Claude, such as `eslint`,
 in place of a pull request. Ticking its round box sends "discuss" and its

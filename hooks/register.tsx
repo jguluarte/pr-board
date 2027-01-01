@@ -151,8 +151,9 @@ const inputSchema = {
               'The marked row is drawn first in its section, or in its ' +
               'subsection when it has one. ' +
               'If a later set sends its row without this, the mark follows ' +
-              'the PR there, drawn bold and red. While the marked PR is in ' +
-              'the rows just set, the reply names it, e.g. ' +
+              'the PR there, drawn bold and red, with the row in italics. ' +
+              'While the marked PR is in the rows just set, the reply names ' +
+              'it, e.g. ' +
               '"Looking at: #249."',
           },
           isDiscussion: {
@@ -511,6 +512,9 @@ export const register: Register = on => {
 
     const waiting = await read($, waitingOnCoder)
     const hasVerdict = (row: Row) => Boolean(waitOnCoder(row, waiting))
+    const hasRoundBox = (row: Row) =>
+      Boolean(row.canMarkLookingAt) && !hasVerdict(row)
+    const hasMovedMark = (row: Row) => isMarked(row) && !hasRoundBox(row)
     const headingOf = (row: Row) => {
       const wait = waitOnCoder(row, waiting)
 
@@ -641,7 +645,7 @@ export const register: Register = on => {
     )
 
     const lookingAtBox = (row: Row) => {
-      if (row.canMarkLookingAt && !hasVerdict(row)) {
+      if (hasRoundBox(row)) {
         return (
           <Button
             key={`looking-at-${row.pr}`}
@@ -652,12 +656,14 @@ export const register: Register = on => {
         )
       }
 
-      if (isMarked(row)) return movedMark
+      if (hasMovedMark(row)) return movedMark
 
       return null
     }
 
-    const title = (row: Row) => <Text bold>{row.what}</Text>
+    const title = (row: Row) => (
+      <Text bold italic={hasMovedMark(row)}>{row.what}</Text>
+    )
 
     const headerRule = (
       <Text dimColor wrap="clip">{'─'.repeat(e.props.bodyColumns)}</Text>
@@ -694,7 +700,7 @@ export const register: Register = on => {
           <Box gap={1}>
             {tickBox(row)}
             {lookingAtBox(row)}
-            <Text>{prName(row)} {title(row)}</Text>
+            <Text italic={hasMovedMark(row)}>{prName(row)} {title(row)}</Text>
           </Box>
         )
       }
@@ -705,7 +711,7 @@ export const register: Register = on => {
             <Box gap={1}>
               {tickBox(row)}
               {lookingAtBox(row)}
-              <Text>{prName(row)}</Text>
+              <Text italic={hasMovedMark(row)}>{prName(row)}</Text>
             </Box>
             {verdictButtons(row)}
           </Box>
@@ -718,7 +724,7 @@ export const register: Register = on => {
     const fullRow = (row: Row) => (
       <Box flexDirection="column">
         {rowTop(row)}
-        <Text dimColor>{stateLine(row)}</Text>
+        <Text dimColor italic={hasMovedMark(row)}>{stateLine(row)}</Text>
         {row.links.length > 0 && links(row.links, elements)}
       </Box>
     )
@@ -791,10 +797,14 @@ export const register: Register = on => {
               <Box flexDirection="column">
                 <Box gap={1}>
                   {isMarkedWork(work) && movedMark}
-                  <Text>{work.what}</Text>
+                  <Text italic={isMarkedWork(work)}>{work.what}</Text>
                 </Box>
-                <Text dimColor>{work.now}</Text>
-                {work.next && <Text dimColor>Next: {work.next}</Text>}
+                <Text dimColor italic={isMarkedWork(work)}>{work.now}</Text>
+                {work.next && (
+                  <Text dimColor italic={isMarkedWork(work)}>
+                    Next: {work.next}
+                  </Text>
+                )}
                 {work.links && work.links.length > 0 && (
                   links(work.links, elements)
                 )}
