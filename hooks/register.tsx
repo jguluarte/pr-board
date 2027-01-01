@@ -4,6 +4,7 @@ import type { ElementTable, EngineInterface, Register } from 'claude-code'
 import type {
   Row,
   Link,
+  Mark,
   Todo,
   Work,
   Board,
@@ -49,14 +50,14 @@ const ticked = atom({ plugin: 'pr-board', key: 'ticked' } as const, [] as string
 
 const lookingAt = atom(
   { plugin: 'pr-board', key: 'lookingAt' } as const,
-  null as string | null,
-  { shape: 'lookingAt-1' },
+  null as Mark | null,
+  { shape: 'lookingAt-2' },
 )
 
 const waitingOnCoder = atom(
   { plugin: 'pr-board', key: 'waitingOnCoder' } as const,
   {} as WaitingOnCoder,
-  { shape: 'waitingOnCoder-2' },
+  { shape: 'waitingOnCoder-3' },
 )
 
 const sectionOrder = atom(
@@ -162,6 +163,15 @@ const inputSchema = {
               'subsection when it has one. ' +
               'If a later set sends its row without this, the mark follows ' +
               'the PR there, drawn bold and red, with the row in italics. ' +
+              'Once Coder is working on the marked PR, send its row without ' +
+              'this under the same section: when the user takes the mark ' +
+              'off, the pane moves the row itself, under ' +
+              `"${WAITING_ON_CODER_HEADING}" when it has waitingFor and ` +
+              `under "${IN_FLIGHT_HEADING}" when it has none, and a changed ` +
+              'state brings it back. Leave its state text unchanged until ' +
+              'Coder has responded, and change it once the PR is the ' +
+              "user's again. A marked row sent under another section stays " +
+              'there. ' +
               'While the marked PR is in the rows just set, the reply names ' +
               'it, e.g. ' +
               '"Looking at: #249."',
@@ -208,11 +218,14 @@ const inputSchema = {
             description:
               'What the user is waiting on Coder for, in a few words, e.g. ' +
               '"why the cache moved". Set it once you receive ' +
-              '"needs coder <pr>" and know what they asked. Drawn beside ' +
+              '"needs coder <pr>" and know what they asked; set it too when ' +
+              'they asked Coder something on the PR without pressing needs ' +
+              'coder, and are waiting for the answer. Drawn beside ' +
               `the pr under "${WAITING_ON_CODER_HEADING}", in place of ` +
               'what, which is drawn when this is left out. Setting or ' +
               'changing it does not bring the row back; only a changed ' +
-              'state does. Up to 30 characters',
+              'state does. Leave it out once Coder has answered. Up to 30 ' +
+              'characters',
           },
           review: {
             type: 'object',
@@ -268,11 +281,11 @@ const inputSchema = {
         'Section headings in the order to draw them; sections it leaves out ' +
         'follow in first-seen order, and a heading with nothing under it ' +
         "draws nothing. The work in flight from the orchestrator's file and " +
-        `the rows lgtm was pressed on draw under "${IN_FLIGHT_HEADING}": ` +
-        'name that heading to place them. The rows needs coder was pressed ' +
-        `on draw under "${WAITING_ON_CODER_HEADING}", right below the ` +
-        'heading the first of them was sent under: name that heading to ' +
-        'place it elsewhere.',
+        `the rows the pane moves there draw under "${IN_FLIGHT_HEADING}": ` +
+        'name that heading to place them. The rows the pane moves under ' +
+        `"${WAITING_ON_CODER_HEADING}" draw right below the heading the ` +
+        'first of them was sent under: name that heading to place it ' +
+        'elsewhere.',
     },
   },
   required: ['rows'],
@@ -324,7 +337,7 @@ const todosSchema = {
   required: ['todos'],
 }
 
-const isWorkOn = (work: Work, pr: string | null) =>
+const isWorkOn = (work: Work, pr?: string) =>
   Boolean(work.links?.some(link => link.label === pr))
 
 const isInFlight = (row: Row, inFlight: Work[]) =>
@@ -342,8 +355,8 @@ const headingColor = (heading: string, members: Row[]) => {
   return memberColor ?? IN_FLIGHT_HEADING_COLOR
 }
 
-const isLookingAt = (row: Row, lookingAtId: string | null) =>
-  row.pr === lookingAtId
+const isLookingAt = (row: Row, mark: Mark | null) =>
+  row.pr === mark?.pr
 
 const waitOnCoder = (row: Row, waiting: WaitingOnCoder) => {
   const wait = waiting[row.pr]
@@ -486,8 +499,8 @@ export const register: Register = on => {
       return Object.fromEntries(stillWaiting)
     })
 
-    const lookingAtId = await read($, lookingAt)
-    const lookingAtRow = rows.find(row => isLookingAt(row, lookingAtId))
+    const mark = await read($, lookingAt)
+    const lookingAtRow = rows.find(row => isLookingAt(row, mark))
     const lookingAtLine = lookingAtRow ? ` Looking at: ${lookingAtRow.pr}.` : ''
 
     const seenIds = await read($, seen)
@@ -537,38 +550,64 @@ export const register: Register = on => {
     const toggleTick = (id: string) => () =>
       update($, ticked, ids => (ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id]))
 
-    const lookingAtId = await read($, lookingAt)
-    const toggleLookingAt = (row: Row) => async () => {
-      const markedId = await update($, lookingAt, current =>
-        (current === row.pr ? null : row.pr))
-      if (row.isDiscussion && isLookingAt(row, markedId)) {
-        say(`${DISCUSS} ${row.pr}`)
-      }
-    }
-    const isMarked = (row: Row) => isLookingAt(row, lookingAtId)
-    const isMarkedWork = (work: Work) => isWorkOn(work, lookingAtId)
-    const stopLookingAt = (pr: string) =>
-      update($, lookingAt, current => (current === pr ? null : current))
+    const mark = await read($, lookingAt)
+    const isMarked = (row: Row) => isLookingAt(row, mark)
+    const isMarkedWork = (work: Work) => isWorkOn(work, mark?.pr)
+    const stopLookingAt = (row: Row) =>
+      update($, lookingAt, current =>
+        (isLookingAt(row, current) ? null : current))
 
     const waiting = await read($, waitingOnCoder)
-    const hasVerdict = (row: Row) => Boolean(waitOnCoder(row, waiting))
+    const isWaitingOnCoder = (row: Row) => Boolean(waitOnCoder(row, waiting))
     const hasRoundBox = (row: Row) =>
-      Boolean(row.canMarkLookingAt) && !hasVerdict(row)
+      Boolean(row.canMarkLookingAt) && !isWaitingOnCoder(row)
     const hasMovedMark = (row: Row) => isMarked(row) && !hasRoundBox(row)
     const headingOf = (row: Row) => {
       const wait = waitOnCoder(row, waiting)
+      if (!wait) return row.section
+      if (wait.verdict) return headingFor[wait.verdict]
 
-      return wait ? headingFor[wait.verdict] : row.section
+      return row.waitingFor ? WAITING_ON_CODER_HEADING : IN_FLIGHT_HEADING
     }
 
     const subheadingOf = (row: Row) => {
       const isSentAsWaiting = row.section === WAITING_ON_CODER_HEADING
-      const isDrawnFlat = hasVerdict(row) || isSentAsWaiting
+      const isDrawnFlat = isWaitingOnCoder(row) || isSentAsWaiting
 
       return isDrawnFlat ? undefined : row.subsection
     }
 
     const { reviewOrder, inFlight, writtenAt } = await read($, orchestratorFile)
+
+    const setWaitingOnCoder = (row: Row, verdict?: Verdict) =>
+      update($, waitingOnCoder, current => ({
+        ...current,
+        [row.pr]: { verdict, state: row.state, since: Date.now() },
+      }))
+
+    const shouldWaitOnCoder = (row: Row) => {
+      const isWhereMarked = row.section === mark?.section
+
+      return hasMovedMark(row) && isWhereMarked && !isInFlight(row, inFlight)
+    }
+
+    const updateMark = async (change: (mark: Mark | null) => Mark | null) => {
+      const unmarkedRow = rows.find(shouldWaitOnCoder)
+      const updated = await update($, lookingAt, change)
+      if (unmarkedRow) await setWaitingOnCoder(unmarkedRow)
+
+      return updated
+    }
+
+    const toggleLookingAt = (row: Row) => async () => {
+      const { pr, section } = row
+      const updated = await updateMark(current =>
+        (isLookingAt(row, current) ? null : { pr, section }))
+      if (row.isDiscussion && isLookingAt(row, updated)) {
+        say(`${DISCUSS} ${pr}`)
+      }
+    }
+
     const reviewPosition = (row: Row) => {
       const position = reviewOrder.indexOf(row.pr)
 
@@ -634,10 +673,8 @@ export const register: Register = on => {
     const askForRefresh = () => say('refresh')
 
     const sayVerdict = (verdict: Verdict, row: Row) => async () => {
-      const saidAt = Date.now()
-      await stopLookingAt(row.pr)
-      await update($, waitingOnCoder, current =>
-        ({ ...current, [row.pr]: { verdict, state: row.state, saidAt } }))
+      await stopLookingAt(row)
+      await setWaitingOnCoder(row, verdict)
 
       say(`${verdict} ${row.pr}`)
     }
@@ -679,7 +716,7 @@ export const register: Register = on => {
         key="moved-mark"
         plain
         label="(*)"
-        onPress={() => update($, lookingAt, () => null)}
+        onPress={() => updateMark(() => null)}
       >
         <Text bold color="error">(*)</Text>
       </Button>
@@ -739,11 +776,11 @@ export const register: Register = on => {
       const wait = waitOnCoder(row, waiting)
       if (wait?.verdict !== 'lgtm') return row.state
 
-      return `lgtm ${clockTime(wait.saidAt)}`
+      return `lgtm ${clockTime(wait.since)}`
     }
 
     const rowTop = (row: Row) => {
-      if (hasVerdict(row) || !canSayVerdict(row)) {
+      if (isWaitingOnCoder(row) || !canSayVerdict(row)) {
         return (
           <Box gap={1}>
             {tickBox(row)}

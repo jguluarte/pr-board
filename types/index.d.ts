@@ -32,10 +32,12 @@ export type Report = Pick<Board, 'rows'> & Partial<Board> & {
 export type Verdict = 'lgtm' | 'needs coder'
 
 export type WaitingOnCoder = Record<string, {
-  verdict: Verdict
+  verdict?: Verdict
   state: string
-  saidAt: number
+  since: number
 }>
+
+export type Mark = { pr: string; section: string }
 
 export type Work = { what: string; now: string; next?: string; links?: Link[] }
 
@@ -62,7 +64,7 @@ declare module 'claude-code' {
       board: Shaped<Board>
       seen: Shaped<string[]>
       ticked: Shaped<string[]>
-      lookingAt: Shaped<string | null>
+      lookingAt: Shaped<Mark | null>
       waitingOnCoder: Shaped<WaitingOnCoder>
       sectionOrder: Shaped<string[]>
       orchestratorFile: Shaped<OrchestratorFile>

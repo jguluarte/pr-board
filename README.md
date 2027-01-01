@@ -10,9 +10,8 @@ The pull requests are grouped under headings, such as "Ready for you" or
 headings in the order to draw them, as the `sectionOrder` input of `set`;
 any heading it leaves out follows in the order Claude first used it. Naming
 "🚧 In progress" there places the work in flight from the orchestrator's
-file and the rows you pressed `lgtm` on, and naming "💬 Waiting on Coder"
-places the rows you pressed `needs coder` on. A heading with nothing under
-it isn't drawn.
+file and the rows the pane moves there, and naming "💬 Waiting on Coder"
+places the rows it moves there. A heading with nothing under it isn't drawn.
 
 A heading can hold sub-sections, such as "Search" and "Registering" under
 "Designs". Each has a sub-heading of its own, dimmed, on the line right above
@@ -80,6 +79,14 @@ you were reviewing and that it moved. The row is drawn first there too, and
 the work first among the work in flight. Pressing the red `(*)` clears the
 mark.
 
+A row can also show the red `(*)` under the heading you marked it under, once
+Coder is working on your comments: it stays where you're looking. When you
+take the mark off, by pressing the red `(*)` or by ticking another row's round
+box, the row moves at once. It goes under "💬 Waiting on Coder" when Claude
+has sent what you're waiting for, and under "🚧 In progress" when it hasn't.
+A row that still has its round box stays where it is, and so does one Claude
+sent under another heading.
+
 A row can stand for a topic to talk through with Claude, such as `eslint`,
 in place of a pull request. Ticking its round box sends "discuss" and its
 name to Claude, such as "discuss eslint", so Claude turns to that topic with
@@ -112,8 +119,11 @@ row is one line, dimmed and italic: its number and what you're waiting for,
 in a few words, which Claude sends once it knows what you asked. Until then
 the line shows what the pull request is.
 
-Either way, the row is in no sub-section while it's there. It comes back to
-its place under its own heading and sub-heading, as Claude sent it, when
+A row that moves when you take its mark off is drawn the same way under
+either heading, except that under "🚧 In progress" it keeps its own state.
+
+However it moved, the row is in no sub-section while it's there. It comes back
+to its place under its own heading and sub-heading, as Claude sent it, when
 Claude sends it with a different state, which Claude does once Coder has
 responded.
 
@@ -153,8 +163,8 @@ there; the mod draws whatever Claude sends, longer text included.
 The mod gives Claude a tool, `set`, which replaces the pull requests, the
 notes and the order of headings in the pane. Its `sectionOrder` input lists
 the headings in the order to draw them, and naming "🚧 In progress" in it
-places the work in flight and the rows you pressed `lgtm` on; naming
-"💬 Waiting on Coder" places the rows you pressed `needs coder` on. A row's
+places the work in flight and the rows the pane moves there; naming
+"💬 Waiting on Coder" places the rows it moves there. A row's
 `subsection` input names its sub-section within its section, its `accent`
 input is the row's own colour, a theme colour or a hex one, its
 `waitingFor` input is what you're waiting on Coder for, its `isDiscussion`
@@ -287,7 +297,7 @@ changes. The pane redraws with what it read.
 The work in flight is drawn under the heading "🚧 In progress". The heading
 sits where `sectionOrder` puts it, or else where Claude first used it, or
 else after the headings Claude sent. When Claude's pull requests are under
-that heading too, or you've said lgtm on one, they come first and the work in
+that heading too, or the pane moved one there, they come first and the work in
 flight follows, before any sub-sections. Beside the heading, dimmed, is the
 time the file was last written, so a list from an orchestrator that has gone
 quiet shows its age. Each entry shows what it is, then what it is doing now,
