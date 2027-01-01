@@ -6,6 +6,7 @@ export type Row = {
   section: string
   subsection?: string
   color?: string
+  accent?: string
   pr: string
   url?: string
   what: string

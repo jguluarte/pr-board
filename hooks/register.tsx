@@ -116,6 +116,15 @@ const inputSchema = {
             type: 'string',
             description: "The section heading's colour: a theme key such as suggestion, warning, claude, success, or a hex colour",
           },
+          accent: {
+            type: 'string',
+            description:
+              "The colour of the row's own top, to tell sorts of row " +
+              'apart, such as designs and discussions: the boxes, the pr, ' +
+              'the lgtm and needs coder buttons, the rule under them and ' +
+              'what. Takes what color takes. Leave it out to draw the row ' +
+              'in the usual colours',
+          },
           pr: {
             type: 'string',
             description:
@@ -659,9 +668,10 @@ export const register: Register = on => {
       <Button
         key={`tick-${row.pr}`}
         plain
-        label={tickedIds.includes(row.pr) ? '[x]' : '[ ]'}
         onPress={toggleTick(row.pr)}
-      />
+      >
+        <Text color={row.accent}>{isTicked(row) ? '[x]' : '[ ]'}</Text>
+      </Button>
     )
 
     const movedMark = (
@@ -681,9 +691,10 @@ export const register: Register = on => {
           <Button
             key={`looking-at-${row.pr}`}
             plain
-            label={isMarked(row) ? '(*)' : '( )'}
             onPress={toggleLookingAt(row)}
-          />
+          >
+            <Text color={row.accent}>{isMarked(row) ? '(*)' : '( )'}</Text>
+          </Button>
         )
       }
 
@@ -693,11 +704,15 @@ export const register: Register = on => {
     }
 
     const title = (row: Row) => (
-      <Text bold italic={hasMovedMark(row)}>{row.what}</Text>
+      <Text bold italic={hasMovedMark(row)} color={row.accent}>
+        {row.what}
+      </Text>
     )
 
-    const headerRule = (
-      <Text dimColor wrap="clip">{'─'.repeat(e.props.bodyColumns)}</Text>
+    const headerRule = (row: Row) => (
+      <Text dimColor={!row.accent} color={row.accent} wrap="clip">
+        {'─'.repeat(e.props.bodyColumns)}
+      </Text>
     )
 
     const sayButton = (verdict: Verdict, row: Row) => (
@@ -707,7 +722,9 @@ export const register: Register = on => {
         label={verdict}
         onPress={sayVerdict(verdict, row)}
       >
-        <Text dimColor underline>{verdict}</Text>
+        <Text dimColor={!row.accent} color={row.accent} underline>
+          {verdict}
+        </Text>
       </Button>
     )
 
@@ -731,7 +748,9 @@ export const register: Register = on => {
           <Box gap={1}>
             {tickBox(row)}
             {lookingAtBox(row)}
-            <Text italic={hasMovedMark(row)}>{prName(row)} {title(row)}</Text>
+            <Text italic={hasMovedMark(row)} color={row.accent}>
+              {prName(row)} {title(row)}
+            </Text>
           </Box>
         )
       }
@@ -742,11 +761,13 @@ export const register: Register = on => {
             <Box gap={1}>
               {tickBox(row)}
               {lookingAtBox(row)}
-              <Text italic={hasMovedMark(row)}>{prName(row)}</Text>
+              <Text italic={hasMovedMark(row)} color={row.accent}>
+                {prName(row)}
+              </Text>
             </Box>
             {verdictButtons(row)}
           </Box>
-          {headerRule}
+          {headerRule(row)}
           {title(row)}
         </Box>
       )

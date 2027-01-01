@@ -57,6 +57,11 @@ page story                  ✳ agents ~ 2
 page story                     ✅ agents
 ```
 
+A row can have a colour of its own, to tell sorts of row apart, such as
+orange for designs and blue for discussions. It colours the row's boxes,
+number and buttons, the rule under them and what it is. The state, links and
+review keep their own colours.
+
 A row can carry a checkbox you tick for your own tracking. A link labelled
 `story` is drawn pink and italic, and one ending in "commits" in green.
 
@@ -150,7 +155,8 @@ notes and the order of headings in the pane. Its `sectionOrder` input lists
 the headings in the order to draw them, and naming "🚧 In progress" in it
 places the work in flight and the rows you pressed `lgtm` on; naming
 "💬 Waiting on Coder" places the rows you pressed `needs coder` on. A row's
-`subsection` input names its sub-section within its section, its
+`subsection` input names its sub-section within its section, its `accent`
+input is the row's own colour, a theme colour or a hex one, its
 `waitingFor` input is what you're waiting on Coder for, its `isDiscussion`
 input makes it a topic to talk through, and its `review` input is the review
 running on it: `{ "label", "round" }` while a round runs, and `{ "label" }`
