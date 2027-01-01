@@ -208,12 +208,12 @@ const inputSchema = {
           review: {
             type: 'object',
             description:
-              'A review running on the PR before the user reads it, on a ' +
-              'line of its own under the state: a spinner, the label and ' +
-              'the round, e.g. "agents ~ 1". Send round while a round is ' +
-              'running, from 1. Leave round out once the rounds are over, ' +
-              'which draws ✅ and the label. Leave review out when there ' +
-              'is no review to show',
+              'A review running on the PR before the user reads it, at ' +
+              'the right edge of the line the links are on: a spinner, the ' +
+              'label and the round, e.g. "agents ~ 1". Send round while a ' +
+              'round is running, from 1. Leave round out once the rounds ' +
+              'are over, which draws ✅ and the label. Leave review out ' +
+              'when there is no review to show',
             properties: {
               label: {
                 type: 'string',
@@ -381,7 +381,7 @@ const links = (list: Link[], elements: ElementTable) => {
   )
 }
 
-const reviewLine = (review: Review, { Text, Progress }: ElementTable) => {
+const reviewStatus = (review: Review, { Text, Progress }: ElementTable) => {
   const isOver = review.round === undefined
   if (isOver) return <Text>✅ {review.label}</Text>
 
@@ -752,12 +752,23 @@ export const register: Register = on => {
       )
     }
 
+    const hasLinksLine = (row: Row) =>
+      row.links.length > 0 || Boolean(row.review)
+
+    const linksAndReview = (row: Row) => (
+      <Box gap={1} justifyContent="space-between">
+        {links(row.links, elements)}
+        {row.review && (
+          <Box flexShrink={0}>{reviewStatus(row.review, elements)}</Box>
+        )}
+      </Box>
+    )
+
     const fullRow = (row: Row) => (
       <Box flexDirection="column">
         {rowTop(row)}
         <Text dimColor italic={hasMovedMark(row)}>{stateLine(row)}</Text>
-        {row.review && reviewLine(row.review, elements)}
-        {row.links.length > 0 && links(row.links, elements)}
+        {hasLinksLine(row) && linksAndReview(row)}
       </Box>
     )
 

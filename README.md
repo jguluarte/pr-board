@@ -44,16 +44,17 @@ Under a heading or a sub-heading, each pull request has:
 - its number, or a name for work with no pull request yet
 - what it is, in a few words, in bold
 - its state, dimmed, on the line below
-- the review running on it, when there is one
 - any links, such as the pull request's page or a preview
+- the review running on it, when there is one, at the right edge of the
+  links' line
 
 A review that runs in rounds before you read the pull request, such as one by
 a set of agents, shows a spinner, its name and the round it's on. Once the
 rounds are over, it shows a check mark and its name:
 
 ```text
-✳ agents ~ 2
-✅ agents
+page story                  ✳ agents ~ 2
+page story                     ✅ agents
 ```
 
 A row can carry a checkbox you tick for your own tracking. A link labelled
