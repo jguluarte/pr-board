@@ -1,5 +1,11 @@
 import { atom, read, update } from 'claude-code'
-import type { ElementTable, EngineInterface, Register } from 'claude-code'
+import type {
+  Register,
+  UiOpenResult,
+  ElementTable,
+  PaneOpenArgs,
+  EngineInterface,
+} from 'claude-code'
 
 import type {
   Row,
@@ -13,6 +19,7 @@ import type {
   Status,
   Verdict,
   TodoList,
+  PaneState,
   WaitingOnCoder,
   OrchestratorFile,
 } from '../types'
@@ -21,6 +28,7 @@ const BOARD = { id: 'pr-board', title: 'PRs' }
 const TODOS = { id: 'pr-board-todos', title: 'Todos' }
 const TOOL = {
   SET: 'mcp__pr-board__set',
+  OPEN: 'mcp__pr-board__open',
   TODOS: 'mcp__pr-board__todos',
 } as const
 const STORY_PINK = '#F4C2C2'
@@ -81,6 +89,12 @@ const todoList = atom(
   { plugin: 'pr-board', key: 'todoList' } as const,
   { todos: [], updatedAt: '' } as TodoList,
   { shape: 'todoList-1' },
+)
+
+const paneStates = atom(
+  { plugin: 'pr-board', key: 'paneStates' } as const,
+  {} as Record<string, PaneState>,
+  { shape: 'paneStates-1' },
 )
 
 const linkSchema = {
@@ -440,6 +454,59 @@ const followOrchestratorFile = ($: EngineInterface) => {
   void rereadOrchestratorFile($)
 }
 
+const setPaneState = ($: EngineInterface, id: string, state: PaneState) =>
+  update($, paneStates, states => ({ ...states, [id]: state }))
+
+const openPane = async ($: EngineInterface, pane: PaneOpenArgs) => {
+  const opened = await $.ui.open(pane)
+  await setPaneState($, pane.id, 'open')
+
+  return opened
+}
+
+const openBoard = async ($: EngineInterface) => {
+  const opened = await openPane($, BOARD)
+
+  const { todos } = await read($, todoList)
+  if (todos.length > 0) await openPane($, TODOS)
+
+  return opened
+}
+
+const reopenPanes = async ($: EngineInterface) => {
+  const states = await read($, paneStates)
+  const panesToReopen = [BOARD, TODOS].filter(({ id }) =>
+    states[id] === 'open')
+
+  for (const pane of panesToReopen) await openPane($, pane)
+}
+
+const explainUndrawn = (opened: UiOpenResult) => {
+  if (opened.isPlaced) return ''
+
+  return ` It isn't drawn: ${opened.reason}. The user can type /pr-board to ` +
+    'see it.'
+}
+
+const explainUndrawnBoard = async ($: EngineInterface) => {
+  const panes = await $.ui.panes()
+  const pane = panes.find(({ id }) => id === BOARD.id)
+  if (pane?.isPlaced) return ''
+
+  if (pane) {
+    return " The pane is open but isn't drawn: the user can type /pr-board, " +
+      'or widen the terminal.'
+  }
+
+  const states = await read($, paneStates)
+  if (states[BOARD.id] === 'closed by user') {
+    return " The pane isn't drawn: the user closed it. Leave it closed " +
+      `unless they ask for it; ${TOOL.OPEN} opens it.`
+  }
+
+  return ` The pane isn't drawn: ${TOOL.OPEN} opens it.`
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.tool.register({
@@ -458,29 +525,57 @@ export const register: Register = on => {
       inputSchema: todosSchema,
       isDeferred: false,
     })
+    await $.tool.register({
+      name: 'open',
+      description:
+        'Open the PR board pane beside the chat, and the Todos pane when it ' +
+        "has todos. Call it when set's reply says this tool opens it. When " +
+        'the reply says the user closed it, call it only if they ask for it.',
+      inputSchema: { type: 'object', properties: {} },
+      isDeferred: false,
+    })
     await $.command.register({ name: 'pr-board', description: 'Show the PR board pane' })
     followOrchestratorFile($)
+    await reopenPanes($)
+
+    return next(e)
+  })
+
+  let paneStatesBeforeClear: Record<string, PaneState> = {}
+  on('session.end', { reason: 'clear' }, async ($, e, next) => {
+    paneStatesBeforeClear = await read($, paneStates)
 
     return next(e)
   })
 
   on('classic.SessionStart', async ($, e, next) => {
+    if (e.source === 'clear') {
+      await update($, paneStates, () => paneStatesBeforeClear)
+    }
+
     const sessionBegins = e.source !== 'clear' && e.source !== 'compact'
 
     if (sessionBegins && e.session_title?.endsWith('-chat')) {
-      void $.ui.open(BOARD)
+      void openPane($, BOARD)
     }
 
     return next(e)
   })
 
   on('command.run', { command: 'pr-board' }, async $ => {
-    await $.ui.open(BOARD)
-
-    const { todos } = await read($, todoList)
-    if (todos.length > 0) await $.ui.open(TODOS)
+    await openBoard($)
 
     return { text: 'PR board opened.' }
+  })
+
+  const closedByUser = {
+    id: [BOARD.id, TODOS.id],
+    origin: { kind: 'person' },
+  } as const
+  on('ui.close', closedByUser, async ($, e, next) => {
+    await setPaneState($, e.id, 'closed by user')
+
+    return next(e)
   })
 
   on('tool.run', { tool: TOOL.SET }, async ($, e) => {
@@ -508,17 +603,27 @@ export const register: Register = on => {
     const seenLine = seenNow.length > 0 ? ` Seen, drop next time: ${seenNow.join(', ')}.` : ''
 
     const updatedLine = `PR board updated at ${updatedAt}.`
+    const undrawnLine = await explainUndrawnBoard($)
 
-    return { result: updatedLine + lookingAtLine + seenLine }
+    return { result: updatedLine + lookingAtLine + seenLine + undrawnLine }
+  })
+
+  on('tool.run', { tool: TOOL.OPEN }, async $ => {
+    const opened = await openBoard($)
+
+    return { result: `PR board opened.${explainUndrawn(opened)}` }
   })
 
   on('tool.run', { tool: TOOL.TODOS }, async ($, e) => {
     const { todos } = e as unknown as Pick<TodoList, 'todos'>
     const updatedAt = clockTime(Date.now())
     await update($, todoList, () => ({ todos, updatedAt }))
-    if (todos.length > 0) void $.ui.open(TODOS)
+    const updatedLine = `Todos updated at ${updatedAt}.`
+    if (todos.length === 0) return { result: updatedLine }
 
-    return { result: `Todos updated at ${updatedAt}.` }
+    const opened = await openPane($, TODOS)
+
+    return { result: updatedLine + explainUndrawn(opened) }
   })
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
@@ -526,6 +631,13 @@ export const register: Register = on => {
     const { Text } = $.ui.resolve(e)
 
     return <Text dimColor>PR board updated</Text>
+  })
+
+  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
+    if (e.props.tool !== TOOL.OPEN) return next(e)
+    const { Text } = $.ui.resolve(e)
+
+    return <Text dimColor>PR board opened</Text>
   })
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {

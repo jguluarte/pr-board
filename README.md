@@ -173,11 +173,25 @@ running on it: `{ "label", "round" }` while a round runs, and `{ "label" }`
 once the rounds are over. Claude calls `set` whenever the state of a pull
 request changes, so the pane holds what Claude last reported. The mod does not
 read GitHub itself. The tool's reply tells Claude which pull request you're
-looking at, while its row is still on the board.
+looking at, while its row is still on the board. When the pane isn't drawn,
+the reply says so, and whether you were the one who closed it.
+
+## When it opens
 
 The pane opens when a session whose name ends in `-chat` starts, such as
 `claude -n pr-board-chat`. `/pr-board` opens it in any session, and again
 after it has been closed.
+
+Claude can open it too, with a tool named `open`. It's for when `set` replies
+that `open` opens it; if you closed it, Claude leaves it closed unless you ask
+for it. `set` never opens the pane.
+
+On a terminal narrower than 144 columns, a pane Claude opens can wait
+undrawn. The tool's reply then says why, and typing `/pr-board` shows it.
+
+When Claude Code swaps one copy of the mod for another, such as an installed
+one for one you're working on, a pane that was open comes back by itself, and
+a pane you closed stays closed. That holds for the Todos pane too.
 
 ## The Todos tab
 
@@ -214,8 +228,9 @@ Each piece of work in it has:
 | `links`     | Its links, `{ "label", "url" }` each. Optional.            |
 
 The pane opens when Claude calls `todos` with work on the list; on a
-terminal narrower than 144 columns, `/pr-board` shows it. `/pr-board` opens
-it with the PR board whenever the list has work.
+terminal narrower than 144 columns, the reply says when it isn't drawn, and
+`/pr-board` shows it. `/pr-board` and the `open` tool open it with the PR
+board whenever the list has work.
 
 ### What fits
 

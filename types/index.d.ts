@@ -58,6 +58,8 @@ export type Todo = {
 
 export type TodoList = { todos: Todo[]; updatedAt: string }
 
+export type PaneState = 'open' | 'closed by user'
+
 declare module 'claude-code' {
   interface PluginState {
     'pr-board': {
@@ -69,6 +71,7 @@ declare module 'claude-code' {
       sectionOrder: Shaped<string[]>
       orchestratorFile: Shaped<OrchestratorFile>
       todoList: Shaped<TodoList>
+      paneStates: Shaped<Record<string, PaneState>>
     }
   }
 }
